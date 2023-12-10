@@ -2,6 +2,8 @@
 use std::env;
 #[allow(unused_imports)]
 use std::fs;
+use std::io::BufReader;
+use std::io::Read;
 use std::io::Write;
 use std::path::PathBuf;
 
@@ -71,8 +73,14 @@ fn init() -> Result<()> {
 fn cat_file(object_hash: &str) -> Result<()> {
     let (dir_name, file_name) = object_hash.split_at(2);
     let path = PathBuf::from(".git/objects").join(dir_name).join(file_name);
-    let mut decoder = ZlibDecoder::new(std::fs::File::open(path).context("Opening file")?);
+    let file_reader = BufReader::new(std::fs::File::open(path).context("Opening file")?);
+    let decoded = ZlibDecoder::new(file_reader)
+        .bytes()
+        .skip_while(|b| b.is_ok() && b.as_ref().unwrap() != &0)
+        .skip(1)
+        .collect::<Result<Vec<_>, _>>()
+        .context("Decoding the contents")?;
     let mut out = std::io::stdout().lock();
-    std::io::copy(&mut decoder, &mut out).context("Writing to STDOUT")?;
+    out.write_all(&decoded).context("Writing to STDOUT")?;
     out.flush().context("Flushing STDOUT")
 }
