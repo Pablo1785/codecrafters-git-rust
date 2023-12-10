@@ -98,7 +98,9 @@ fn hash_file(file_path: &str) -> Result<()> {
     hasher.update(&content);
     let digest = hex::encode(hasher.finalize());
     let (dir_name, file_name) = digest.split_at(2);
-    let path = PathBuf::from(".git/objects").join(dir_name).join(file_name);
+    let dir_path = PathBuf::from(".git/objects").join(dir_name);
+    std::fs::create_dir_all(&dir_path).context("Creating parent directory for the object")?;
+    let path = dir_path.join(file_name);
     let mut header = format!("blob {}\x00", content.len()).into_bytes();
     header.append(&mut content);
     std::fs::write(path, header).context("Writing object file")?;
