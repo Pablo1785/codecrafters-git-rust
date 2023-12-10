@@ -34,13 +34,21 @@ enum Commands {
     /// Adds files to myapp
     Init,
     CatFile {
-        #[arg(short = 'p', value_parser = clap::builder::NonEmptyStringValueParser::new().try_map(verify_sha1_length))]
+        #[arg(short = 'p', value_parser = sha1_value_parser())]
         object_hash: String,
     },
     HashObject {
         #[arg(short = 'w', value_parser = clap::builder::NonEmptyStringValueParser::new())]
         file_path: String,
     },
+    LsTree {
+        #[arg(long = "name-only", value_parser = sha1_value_parser())]
+        tree_hash: String,
+    },
+}
+
+fn sha1_value_parser() -> impl TypedValueParser {
+    clap::builder::NonEmptyStringValueParser::new().try_map(verify_sha1_length)
 }
 
 fn verify_sha1_length(value: String) -> Result<String, String> {
@@ -68,6 +76,8 @@ fn main() -> Result<()> {
         }
         Commands::HashObject { file_path } => hash_file(&file_path)
             .with_context(|| format!("Called hash-file for this file: {}", &file_path))?,
+        Commands::LsTree { tree_hash } => ls_tree(&tree_hash)
+            .with_context(|| format!("Called ls-tree for this object hash: {}", &tree_hash))?,
     }
     Ok(())
 }
@@ -80,18 +90,68 @@ fn init() -> Result<()> {
     Ok(())
 }
 
-fn cat_file(object_hash: &str) -> Result<()> {
+enum ObjectType {
+    Tree,
+    Blob,
+}
+
+struct ObjectData {
+    r#type: ObjectType,
+    size: usize,
+    content: Vec<u8>,
+}
+
+fn get_decoded_object_file_content(object_hash: &str) -> Result<ObjectData> {
     let (dir_name, file_name) = object_hash.split_at(2);
     let path = PathBuf::from(".git/objects").join(dir_name).join(file_name);
     let file_reader = BufReader::new(std::fs::File::open(path).context("Opening file")?);
-    let decoded = ZlibDecoder::new(file_reader)
+    let bytes = ZlibDecoder::new(file_reader)
         .bytes()
-        .skip_while(|b| b.is_ok() && b.as_ref().unwrap() != &0)
-        .skip(1)
         .collect::<Result<Vec<_>, _>>()
         .context("Decoding the contents")?;
+
+    let object_type = bytes
+        .iter()
+        .take_while(|b| b != &&b' ')
+        .cloned()
+        .collect::<Vec<_>>();
+    let object_type = if b"tree".as_slice() == object_type {
+        ObjectType::Tree
+    } else {
+        ObjectType::Blob
+    };
+
+    let object_size = bytes
+        .iter()
+        .skip_while(|b| b != &&b' ')
+        .skip(1)
+        .take_while(|b| b != &&b'\0')
+        .cloned()
+        .collect::<Vec<_>>();
+    let object_size =
+        String::from_utf8(object_size).context("Converting object size bytes to UTF-8 string")?;
+    let object_size = usize::from_str_radix(&object_size, 10)
+        .context("Parsing object size number string to decimal")?;
+
+    let content = bytes
+        .iter()
+        .skip_while(|b| b != &&b' ')
+        .skip(1)
+        .skip_while(|b| b != &&b'\0')
+        .skip(1)
+        .cloned()
+        .collect::<Vec<_>>();
+    Ok(ObjectData {
+        r#type: object_type,
+        size: object_size,
+        content,
+    })
+}
+
+fn cat_file(object_hash: &str) -> Result<()> {
+    let ObjectData { content, .. } = get_decoded_object_file_content(object_hash)?;
     let mut out = std::io::stdout().lock();
-    out.write_all(&decoded).context("Writing to STDOUT")?;
+    out.write_all(&content).context("Writing to STDOUT")?;
     out.flush().context("Flushing STDOUT")
 }
 
@@ -122,4 +182,32 @@ fn hash_file(file_path: &str) -> Result<()> {
     out.write_all(digest.as_bytes())
         .context("Writing object hash to STDOUT")?;
     out.flush().context("Flushing STDOUT")
+}
+
+fn ls_tree(tree_hash: &str) -> Result<()> {
+    let ObjectData { content, .. } = get_decoded_object_file_content(tree_hash)?;
+    let mut iter = content.into_iter();
+    while let Some(byte) = iter.next() {
+
+    }
+    let iter = parse_tree_entry(content.into_iter());
+    iter.
+    iter.clone().count();
+    iter.count();
+    todo!()
+}
+
+fn parse_tree_entry(stream: impl Iterator<Item = u8> + Clone) -> impl Iterator<Item = u8> + Clone {
+    let new_stream = stream
+        .skip_while(|b| b != &b' ')
+        .skip(1)
+        .skip_while(|b| b != &b'\0')
+        .skip(41);
+
+    let parsed = stream
+    .skip_while(|b| b != &b' ')
+    .skip(1)
+    .take_while(|b| b != &b'\0')
+    .skip(41);
+    new_stream
 }
