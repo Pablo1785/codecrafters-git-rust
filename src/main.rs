@@ -14,6 +14,7 @@ use clap::builder::TypedValueParser;
 use clap::Parser;
 use clap::Subcommand;
 use flate2::read::ZlibDecoder;
+use sha1::{Digest, Sha1};
 
 /// Simple program to greet a person
 #[derive(Parser, Debug)]
@@ -32,6 +33,10 @@ enum Commands {
     CatFile {
         #[arg(short = 'p', value_parser = clap::builder::NonEmptyStringValueParser::new().try_map(verify_sha1_length))]
         object_hash: String,
+    },
+    HashObject {
+        #[arg(short = 'w', value_parser = clap::builder::NonEmptyStringValueParser::new())]
+        file_path: String,
     },
 }
 
@@ -58,6 +63,8 @@ fn main() -> Result<()> {
                 format!("Called cat-file for this object hash: {}", &object_hash)
             })?;
         }
+        Commands::HashObject { file_path } => hash_file(&file_path)
+            .with_context(|| format!("Called hash-file for this file: {}", &file_path))?,
     }
     Ok(())
 }
@@ -83,4 +90,17 @@ fn cat_file(object_hash: &str) -> Result<()> {
     let mut out = std::io::stdout().lock();
     out.write_all(&decoded).context("Writing to STDOUT")?;
     out.flush().context("Flushing STDOUT")
+}
+
+fn hash_file(file_path: &str) -> Result<()> {
+    let mut content = std::fs::read(file_path).context("Reading file")?;
+    let mut hasher = Sha1::new();
+    hasher.update(&content);
+    let digest = hex::encode(hasher.finalize());
+    let (dir_name, file_name) = digest.split_at(2);
+    let path = PathBuf::from(".git/objects").join(dir_name).join(file_name);
+    let mut header = format!("blob {}\x00", content.len()).into_bytes();
+    header.append(&mut content);
+    std::fs::write(path, header).context("Writing object file")?;
+    Ok(())
 }
