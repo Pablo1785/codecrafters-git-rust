@@ -93,7 +93,9 @@ fn cat_file(object_hash: &str) -> Result<()> {
 }
 
 fn hash_file(file_path: &str) -> Result<()> {
-    let mut content = std::fs::read(file_path).context("Reading file")?;
+    let read_content = std::fs::read(file_path).context("Reading file")?;
+    let mut content = format!("blob {}\x00", read_content.len()).into_bytes();
+    content.extend(read_content);
     let mut hasher = Sha1::new();
     hasher.update(&content);
     let digest = hex::encode(hasher.finalize());
@@ -101,11 +103,8 @@ fn hash_file(file_path: &str) -> Result<()> {
     let dir_path = PathBuf::from(".git/objects").join(dir_name);
     std::fs::create_dir_all(&dir_path).context("Creating parent directory for the object")?;
     let path = dir_path.join(file_name);
-    let mut header = format!("blob {}\x00", content.len()).into_bytes();
-    header.append(&mut content);
-    std::fs::write(path, header).context("Writing object file")?;
+    std::fs::write(path, content).context("Writing object file")?;
     let mut out = std::io::stdout().lock();
     out.write_all(digest.as_bytes()).context("Writing object hash to STDOUT")?;
-    out.flush().context("Flushing STDOUT")?;
-    Ok(())
+    out.flush().context("Flushing STDOUT")
 }
