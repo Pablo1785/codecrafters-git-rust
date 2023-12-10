@@ -104,5 +104,6 @@ fn hash_file(file_path: &str) -> Result<()> {
     let mut header = format!("blob {}\x00", content.len()).into_bytes();
     header.append(&mut content);
     std::fs::write(path, header).context("Writing object file")?;
+    println!("{digest}");
     Ok(())
 }
