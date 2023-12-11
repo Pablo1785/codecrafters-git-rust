@@ -7,6 +7,7 @@ use std::io::BufReader;
 use std::io::Read;
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
 use std::path::PathBuf;
 
 use anyhow::Context;
@@ -81,7 +82,10 @@ fn main() -> Result<()> {
             .with_context(|| format!("Called hash-file for this file: {}", &file_path))?,
         Commands::LsTree { tree_hash } => ls_tree(&tree_hash)
             .with_context(|| format!("Called ls-tree for this object hash: {}", &tree_hash))?,
-        Commands::WriteTree => write_tree().context("Called write-tree")?,
+        Commands::WriteTree => {
+            write_tree(".").context("Called write-tree")?;
+            ()
+        }
     }
     Ok(())
 }
@@ -111,7 +115,6 @@ impl ToString for ObjectType {
 
 struct ObjectData {
     r#type: ObjectType,
-    size: usize,
     content: Vec<u8>,
 }
 
@@ -119,20 +122,15 @@ impl ObjectData {
     fn new(object_type: ObjectType, content: &[u8]) -> Self {
         Self {
             r#type: object_type,
-            size: content.len(),
             content: content.to_vec(),
         }
-    }
-    fn tree(content: &[u8]) -> Self {
-        Self::new(ObjectType::Tree, content)
     }
     fn blob(content: &[u8]) -> Self {
         Self::new(ObjectType::Blob, content)
     }
 
     fn build_file_content(&self) -> Vec<u8> {
-        let mut content =
-            format!("{} {}\x00", self.r#type.to_string(), self.content.len()).into_bytes();
+        let mut content = self.format_header().into_bytes();
         content.extend(&self.content);
         content
     }
@@ -163,6 +161,10 @@ impl ObjectData {
             .context("Writing object file")?;
         Ok(digest)
     }
+
+    fn format_header(&self) -> String {
+        format!("{} {}\x00", self.r#type.to_string(), self.content.len())
+    }
 }
 
 fn get_decoded_object_file_content(object_hash: &str) -> Result<ObjectData> {
@@ -184,18 +186,6 @@ fn get_decoded_object_file_content(object_hash: &str) -> Result<ObjectData> {
     } else {
         ObjectType::Blob
     };
-
-    let object_size = bytes
-        .iter()
-        .skip_while(|b| b != &&b' ')
-        .skip(1)
-        .take_while(|b| b != &&b'\0')
-        .cloned()
-        .collect::<Vec<_>>();
-    let object_size =
-        String::from_utf8(object_size).context("Converting object size bytes to UTF-8 string")?;
-    let object_size = usize::from_str_radix(&object_size, 10)
-        .context("Parsing object size number string to decimal")?;
 
     let content = bytes
         .iter()
@@ -285,14 +275,38 @@ enum Mode {
     Submodule,
 }
 
+impl ToString for Mode {
+    fn to_string(&self) -> String {
+        match self {
+            Mode::NormalFile => "100644",
+            Mode::Executable => "100755",
+            Mode::SymbolicLink => "120000",
+            Mode::Tree => "040000",
+            Mode::Submodule => "160000",
+        }
+        .to_string()
+    }
+}
+
 struct TreeEntry {
     mode: Mode,
     name: String,
-    hash: [u8; 40],
+    hash_hex: String,
 }
 
-fn write_tree() -> Result<()> {
-    let entries = std::fs::read_dir(".")?;
+impl ToString for TreeEntry {
+    fn to_string(&self) -> String {
+        format!(
+            "{} {}\x00{}",
+            self.mode.to_string(),
+            self.name,
+            self.hash_hex
+        )
+    }
+}
+
+fn write_tree(dir_path: impl AsRef<Path>) -> Result<ObjectData> {
+    let entries = std::fs::read_dir(dir_path)?;
     let mut tree_entries = vec![];
     for entry in entries {
         let entry = entry.context("Coult not read one of the entries")?;
@@ -313,16 +327,37 @@ fn write_tree() -> Result<()> {
             .to_str()
             .ok_or_else(|| anyhow!("Invalid unicode filename: {:#?}", entry.file_name()))?
             .to_string();
+        let object = if meta.is_dir() {
+            let subtree = write_tree(entry.path())
+                .with_context(|| format!("Could not hash subdirectory: {:#?}", entry.path()))?;
+            let ObjectType::Tree = subtree.r#type else {
+                panic!("Directories must be saved as 'tree' objects, but this one was not. Path {:#?}; Object type: {}", entry.path(), subtree.r#type.to_string());
+            };
+            subtree
+        } else {
+            let content =
+                std::fs::read(entry.path()).context("Reading dir entry content to be hashed")?;
+
+            let object = ObjectData::blob(&content);
+            object
+        };
         tree_entries.push(TreeEntry {
             mode,
             name,
-            hash: todo!(),
+            hash_hex: object.hash(),
         });
     }
+    let content = tree_entries
+        .into_iter()
+        .map(|e| e.to_string())
+        .collect::<String>()
+        .into_bytes();
     let object = ObjectData {
         r#type: ObjectType::Tree,
-        size: todo!(),
-        content: todo!(),
+        content,
     };
-    todo!()
+    object
+        .hash_file()
+        .context("Saving the main tree object failed")?;
+    Ok(object)
 }
