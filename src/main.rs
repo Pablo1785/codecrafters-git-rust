@@ -135,17 +135,21 @@ impl ObjectData {
         content
     }
 
-    fn hash(&self) -> String {
+    fn hash_bytes(&self) -> Vec<u8> {
         let content = self.build_file_content();
 
         // Hash it
         let mut hasher = Sha1::new();
         hasher.update(&content);
-        hex::encode(hasher.finalize())
+        hasher.finalize().to_vec()
+    }
+
+    fn hash_hex(&self) -> String {
+        hex::encode(self.hash_bytes())
     }
 
     fn hash_file(&self) -> Result<String> {
-        let digest = self.hash();
+        let digest = self.hash_hex();
 
         // Create object file
         let (dir_name, file_name) = digest.split_at(2);
@@ -291,20 +295,19 @@ impl ToString for Mode {
 struct TreeEntry {
     mode: Mode,
     name: String,
-    hash_hex: String,
+    hash: Vec<u8>,
 }
 
-impl ToString for TreeEntry {
-    fn to_string(&self) -> String {
-        format!(
-            "{} {}\x00{}",
-            self.mode.to_string(),
-            self.name,
-            self.hash_hex
-        )
+impl TreeEntry {
+    fn format_bytes(&self) -> Vec<u8> {
+        let mode_name = format!("{} {}\x00", self.mode.to_string(), self.name);
+        mode_name
+            .into_bytes()
+            .into_iter()
+            .chain(self.hash.clone().into_iter())
+            .collect()
     }
 }
-
 fn write_tree() -> Result<()> {
     let (tree_hash, _) = write_subtree(".")?;
     println!("{tree_hash}");
@@ -362,14 +365,14 @@ fn write_subtree(dir_path: impl AsRef<Path>) -> Result<(String, ObjectData)> {
         tree_entries.push(TreeEntry {
             mode,
             name,
-            hash_hex: object.hash(),
+            hash: object.hash_bytes(),
         });
     }
     let content = tree_entries
         .into_iter()
-        .map(|e| e.to_string())
-        .collect::<String>()
-        .into_bytes();
+        .map(|e| e.format_bytes())
+        .flatten()
+        .collect::<Vec<_>>();
     let object = ObjectData {
         r#type: ObjectType::Tree,
         content,
