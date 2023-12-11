@@ -285,7 +285,7 @@ impl ToString for Mode {
             Mode::NormalFile => "100644",
             Mode::Executable => "100755",
             Mode::SymbolicLink => "120000",
-            Mode::Tree => "040000",
+            Mode::Tree => "40000",
             Mode::Submodule => "160000",
         }
         .to_string()
