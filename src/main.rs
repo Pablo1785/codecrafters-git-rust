@@ -156,7 +156,6 @@ fn get_decoded_object_file_content(object_hash: &str) -> Result<ObjectData> {
         .take_while(|b| b != &&b' ')
         .cloned()
         .collect::<Vec<_>>();
-    println!("OBJECT TYPE: {:#?}", String::from_utf8(object_type.clone()).unwrap());
     let object_type = if b"tree".as_slice() == object_type {
         ObjectType::Tree
     } else {
