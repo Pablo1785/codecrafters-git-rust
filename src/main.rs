@@ -182,7 +182,11 @@ fn get_decoded_object_file_content(object_hash: &str) -> Result<ObjectData> {
         .skip(1)
         .cloned()
         .collect::<Vec<_>>();
-    Ok(ObjectData::new(object_type, &content))
+    Ok(ObjectData {
+        r#type: object_type,
+        content,
+        size: object_size,
+    })
 }
 
 fn cat_file(object_hash: &str) -> Result<()> {
@@ -207,7 +211,9 @@ fn hash_file(file_path: &str) -> Result<()> {
 
     // Write to object file
     let mut encoder = ZlibEncoder::new(file, Compression::default());
-    encoder.write_all(&object.content).context("Writing object file")?;
+    encoder
+        .write_all(&object.content)
+        .context("Writing object file")?;
 
     // Write hash to STDOUT
     let mut out = std::io::stdout().lock();
