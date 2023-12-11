@@ -319,6 +319,10 @@ fn write_subtree(dir_path: impl AsRef<Path>) -> Result<(String, ObjectData)> {
         let meta = entry
             .metadata()
             .context("Could not access entry metadata")?;
+        // Ignore .git directory
+        if meta.is_dir() && entry.path().ends_with(".git") {
+            continue;
+        }
         let mode = if meta.is_dir() {
             Mode::Tree
         } else if meta.is_symlink() {
