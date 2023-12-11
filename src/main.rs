@@ -83,7 +83,7 @@ fn main() -> Result<()> {
         Commands::LsTree { tree_hash } => ls_tree(&tree_hash)
             .with_context(|| format!("Called ls-tree for this object hash: {}", &tree_hash))?,
         Commands::WriteTree => {
-            write_tree(".").context("Called write-tree")?;
+            write_tree().context("Called write-tree")?;
             ()
         }
     }
@@ -305,7 +305,13 @@ impl ToString for TreeEntry {
     }
 }
 
-fn write_tree(dir_path: impl AsRef<Path>) -> Result<ObjectData> {
+fn write_tree() -> Result<()> {
+    let (tree_hash, _) = write_subtree(".")?;
+    println!("{tree_hash}");
+    Ok(())
+}
+
+fn write_subtree(dir_path: impl AsRef<Path>) -> Result<(String, ObjectData)> {
     let entries = std::fs::read_dir(dir_path)?;
     let mut tree_entries = vec![];
     for entry in entries {
@@ -328,7 +334,7 @@ fn write_tree(dir_path: impl AsRef<Path>) -> Result<ObjectData> {
             .ok_or_else(|| anyhow!("Invalid unicode filename: {:#?}", entry.file_name()))?
             .to_string();
         let object = if meta.is_dir() {
-            let subtree = write_tree(entry.path())
+            let (_, subtree) = write_subtree(entry.path())
                 .with_context(|| format!("Could not hash subdirectory: {:#?}", entry.path()))?;
             let ObjectType::Tree = subtree.r#type else {
                 panic!("Directories must be saved as 'tree' objects, but this one was not. Path {:#?}; Object type: {}", entry.path(), subtree.r#type.to_string());
@@ -359,6 +365,5 @@ fn write_tree(dir_path: impl AsRef<Path>) -> Result<ObjectData> {
     let tree_hash = object
         .hash_file()
         .context("Saving the main tree object failed")?;
-    println!("{tree_hash}");
-    Ok(object)
+    Ok((tree_hash, object))
 }
