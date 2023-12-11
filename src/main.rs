@@ -356,8 +356,9 @@ fn write_tree(dir_path: impl AsRef<Path>) -> Result<ObjectData> {
         r#type: ObjectType::Tree,
         content,
     };
-    object
+    let tree_hash = object
         .hash_file()
         .context("Saving the main tree object failed")?;
+    println!("{tree_hash}");
     Ok(object)
 }
