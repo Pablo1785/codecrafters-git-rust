@@ -130,15 +130,38 @@ impl ObjectData {
         Self::new(ObjectType::Blob, content)
     }
 
-    fn hash(&self) -> String {
+    fn build_file_content(&self) -> Vec<u8> {
         let mut content =
             format!("{} {}\x00", self.r#type.to_string(), self.content.len()).into_bytes();
         content.extend(&self.content);
+        content
+    }
+
+    fn hash(&self) -> String {
+        let content = self.build_file_content();
 
         // Hash it
         let mut hasher = Sha1::new();
         hasher.update(&content);
         hex::encode(hasher.finalize())
+    }
+
+    fn hash_file(&self) -> Result<String> {
+        let digest = self.hash();
+
+        // Create object file
+        let (dir_name, file_name) = digest.split_at(2);
+        let dir_path = PathBuf::from(".git/objects").join(dir_name);
+        std::fs::create_dir_all(&dir_path).context("Creating parent directory for the object")?;
+        let path = dir_path.join(file_name);
+        let file = File::create(path).context("Creating object file")?;
+
+        // Write to object file
+        let mut encoder = ZlibEncoder::new(file, Compression::default());
+        encoder
+            .write_all(&self.build_file_content())
+            .context("Writing object file")?;
+        Ok(digest)
     }
 }
 
@@ -200,20 +223,7 @@ fn hash_file(file_path: &str) -> Result<()> {
     // Build hashable content
     let read_content = std::fs::read(file_path).context("Reading file")?;
     let object = ObjectData::blob(&read_content);
-    let digest = object.hash();
-
-    // Create object file
-    let (dir_name, file_name) = digest.split_at(2);
-    let dir_path = PathBuf::from(".git/objects").join(dir_name);
-    std::fs::create_dir_all(&dir_path).context("Creating parent directory for the object")?;
-    let path = dir_path.join(file_name);
-    let file = File::create(path).context("Creating object file")?;
-
-    // Write to object file
-    let mut encoder = ZlibEncoder::new(file, Compression::default());
-    encoder
-        .write_all(&object.content)
-        .context("Writing object file")?;
+    let digest = object.hash_file()?;
 
     // Write hash to STDOUT
     let mut out = std::io::stdout().lock();
