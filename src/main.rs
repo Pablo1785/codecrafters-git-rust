@@ -205,11 +205,7 @@ fn get_decoded_object_file_content(object_hash: &str) -> Result<ObjectData> {
         .skip(1)
         .cloned()
         .collect::<Vec<_>>();
-    Ok(ObjectData {
-        r#type: object_type,
-        content,
-        size: object_size,
-    })
+    Ok(ObjectData::new(object_type, &content))
 }
 
 fn cat_file(object_hash: &str) -> Result<()> {
