@@ -6,6 +6,7 @@ use std::fs::File;
 use std::io::BufReader;
 use std::io::Read;
 use std::io::Write;
+use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 
 use anyhow::Context;
@@ -46,6 +47,7 @@ enum Commands {
         #[arg(long = "name-only", value_parser = sha1_value_parser())]
         tree_hash: String,
     },
+    WriteTree,
 }
 
 fn sha1_value_parser() -> impl TypedValueParser {
@@ -79,6 +81,7 @@ fn main() -> Result<()> {
             .with_context(|| format!("Called hash-file for this file: {}", &file_path))?,
         Commands::LsTree { tree_hash } => ls_tree(&tree_hash)
             .with_context(|| format!("Called ls-tree for this object hash: {}", &tree_hash))?,
+        Commands::WriteTree => write_tree().context("Called write-tree")?,
     }
     Ok(())
 }
@@ -96,10 +99,47 @@ enum ObjectType {
     Blob,
 }
 
+impl ToString for ObjectType {
+    fn to_string(&self) -> String {
+        match self {
+            ObjectType::Tree => "tree",
+            ObjectType::Blob => "blob",
+        }
+        .to_string()
+    }
+}
+
 struct ObjectData {
     r#type: ObjectType,
     size: usize,
     content: Vec<u8>,
+}
+
+impl ObjectData {
+    fn new(object_type: ObjectType, content: &[u8]) -> Self {
+        Self {
+            r#type: object_type,
+            size: content.len(),
+            content: content.to_vec(),
+        }
+    }
+    fn tree(content: &[u8]) -> Self {
+        Self::new(ObjectType::Tree, content)
+    }
+    fn blob(content: &[u8]) -> Self {
+        Self::new(ObjectType::Blob, content)
+    }
+
+    fn hash(&self) -> String {
+        let mut content =
+            format!("{} {}\x00", self.r#type.to_string(), self.content.len()).into_bytes();
+        content.extend(&self.content);
+
+        // Hash it
+        let mut hasher = Sha1::new();
+        hasher.update(&content);
+        hex::encode(hasher.finalize())
+    }
 }
 
 fn get_decoded_object_file_content(object_hash: &str) -> Result<ObjectData> {
@@ -142,11 +182,7 @@ fn get_decoded_object_file_content(object_hash: &str) -> Result<ObjectData> {
         .skip(1)
         .cloned()
         .collect::<Vec<_>>();
-    Ok(ObjectData {
-        r#type: object_type,
-        size: object_size,
-        content,
-    })
+    Ok(ObjectData::new(object_type, &content))
 }
 
 fn cat_file(object_hash: &str) -> Result<()> {
@@ -159,6 +195,11 @@ fn cat_file(object_hash: &str) -> Result<()> {
 fn hash_file(file_path: &str) -> Result<()> {
     // Build hashable content
     let read_content = std::fs::read(file_path).context("Reading file")?;
+    let object = ObjectData {
+        r#type: ObjectType::Blob,
+        size: todo!(),
+        content: todo!(),
+    };
     let mut content = format!("blob {}\x00", read_content.len()).into_bytes();
     content.extend(read_content);
 
@@ -205,7 +246,6 @@ fn parse_all_tree_entries(input: &[u8]) -> Result<(&[u8], Vec<String>)> {
     Ok((unparsed_input, output))
 }
 
-
 fn parse_tree_entry(input: &[u8]) -> Result<(&[u8], String)> {
     let mut total_skip_counter = 0;
     let mut output = vec![];
@@ -230,8 +270,57 @@ fn parse_tree_entry(input: &[u8]) -> Result<(&[u8], String)> {
     if output.len() == 0 {
         return Err(anyhow!("No tree object name to parse"));
     }
-    // total_skip_counter += 40; // Skip SHA1
     let unparsed_input = &input[total_skip_counter..];
     let tree_object_name = String::from_utf8(output)?;
     Ok((unparsed_input, tree_object_name))
+}
+
+enum Mode {
+    NormalFile,
+    Executable,
+    SymbolicLink,
+    Tree,
+    Submodule,
+}
+
+struct TreeEntry {
+    mode: Mode,
+    name: String,
+    hash: [u8; 40],
+}
+
+fn write_tree() -> Result<()> {
+    let entries = std::fs::read_dir(".")?;
+    let mut tree_entries = vec![];
+    for entry in entries {
+        let entry = entry.context("Coult not read one of the entries")?;
+        let meta = entry
+            .metadata()
+            .context("Could not access entry metadata")?;
+        let mode = if meta.is_dir() {
+            Mode::Tree
+        } else if meta.is_symlink() {
+            Mode::SymbolicLink
+        } else if 0o111 == meta.permissions().mode() {
+            Mode::Executable
+        } else {
+            Mode::NormalFile
+        };
+        let name = entry
+            .file_name()
+            .to_str()
+            .ok_or_else(|| anyhow!("Invalid unicode filename: {:#?}", entry.file_name()))?
+            .to_string();
+        tree_entries.push(TreeEntry {
+            mode,
+            name,
+            hash: todo!(),
+        });
+    }
+    let object = ObjectData {
+        r#type: ObjectType::Tree,
+        size: todo!(),
+        content: todo!(),
+    };
+    todo!()
 }
