@@ -205,6 +205,7 @@ fn parse_all_tree_entries(input: &[u8]) -> Result<(&[u8], Vec<String>)> {
     Ok((unparsed_input, output))
 }
 
+
 fn parse_tree_entry(input: &[u8]) -> Result<(&[u8], String)> {
     let mut total_skip_counter = 0;
     let mut output = vec![];
@@ -229,7 +230,7 @@ fn parse_tree_entry(input: &[u8]) -> Result<(&[u8], String)> {
     if output.len() == 0 {
         return Err(anyhow!("No tree object name to parse"));
     }
-    total_skip_counter += 40; // Skip SHA1
+    // total_skip_counter += 40; // Skip SHA1
     let unparsed_input = &input[total_skip_counter..];
     let tree_object_name = String::from_utf8(output)?;
     Ok((unparsed_input, tree_object_name))
