@@ -195,18 +195,8 @@ fn cat_file(object_hash: &str) -> Result<()> {
 fn hash_file(file_path: &str) -> Result<()> {
     // Build hashable content
     let read_content = std::fs::read(file_path).context("Reading file")?;
-    let object = ObjectData {
-        r#type: ObjectType::Blob,
-        size: todo!(),
-        content: todo!(),
-    };
-    let mut content = format!("blob {}\x00", read_content.len()).into_bytes();
-    content.extend(read_content);
-
-    // Hash it
-    let mut hasher = Sha1::new();
-    hasher.update(&content);
-    let digest = hex::encode(hasher.finalize());
+    let object = ObjectData::blob(&read_content);
+    let digest = object.hash();
 
     // Create object file
     let (dir_name, file_name) = digest.split_at(2);
@@ -217,7 +207,7 @@ fn hash_file(file_path: &str) -> Result<()> {
 
     // Write to object file
     let mut encoder = ZlibEncoder::new(file, Compression::default());
-    encoder.write_all(&content).context("Writing object file")?;
+    encoder.write_all(&object.content).context("Writing object file")?;
 
     // Write hash to STDOUT
     let mut out = std::io::stdout().lock();
