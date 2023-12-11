@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use anyhow::Context;
 use anyhow::Result;
 
+use anyhow::anyhow;
 use clap::builder::TypedValueParser;
 use clap::Parser;
 use clap::Subcommand;
@@ -186,28 +187,50 @@ fn hash_file(file_path: &str) -> Result<()> {
 
 fn ls_tree(tree_hash: &str) -> Result<()> {
     let ObjectData { content, .. } = get_decoded_object_file_content(tree_hash)?;
-    let mut iter = content.into_iter();
-    while let Some(byte) = iter.next() {
+    let (_, tree_object_names) = parse_all_tree_entries(&content)?;
 
+    for name in tree_object_names {
+        println!("{name}");
     }
-    let iter = parse_tree_entry(content.into_iter());
-    iter.
-    iter.clone().count();
-    iter.count();
-    todo!()
+    Ok(())
 }
 
-fn parse_tree_entry(stream: impl Iterator<Item = u8> + Clone) -> impl Iterator<Item = u8> + Clone {
-    let new_stream = stream
-        .skip_while(|b| b != &b' ')
-        .skip(1)
-        .skip_while(|b| b != &b'\0')
-        .skip(41);
+fn parse_all_tree_entries(input: &[u8]) -> Result<(&[u8], Vec<String>)> {
+    let mut unparsed_input = input;
+    let mut output = vec![];
+    while let Ok((i, o)) = parse_tree_entry(unparsed_input) {
+        unparsed_input = i;
+        output.push(o);
+    }
+    Ok((unparsed_input, output))
+}
 
-    let parsed = stream
-    .skip_while(|b| b != &b' ')
-    .skip(1)
-    .take_while(|b| b != &b'\0')
-    .skip(41);
-    new_stream
+fn parse_tree_entry(input: &[u8]) -> Result<(&[u8], String)> {
+    let mut total_skip_counter = 0;
+    let mut output = vec![];
+    let mut skip_sha_counter = 41;
+    let mut iter = input.into_iter();
+    while let Some(b) = iter.next() {
+        total_skip_counter += 1;
+        if b == &b' ' {
+            break;
+        }
+        if skip_sha_counter > 0 {
+            skip_sha_counter -= 1;
+        }
+    }
+    while let Some(b) = iter.next() {
+        total_skip_counter += 1;
+        if b == &b'\0' {
+            break;
+        }
+        output.push(*b);
+    }
+    if output.len() == 0 {
+        return Err(anyhow!("No tree object name to parse"));
+    }
+    total_skip_counter += 40; // Skip SHA1
+    let unparsed_input = &input[total_skip_counter..];
+    let tree_object_name = String::from_utf8(output)?;
+    Ok((unparsed_input, tree_object_name))
 }
