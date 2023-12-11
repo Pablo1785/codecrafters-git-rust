@@ -49,6 +49,30 @@ enum Commands {
         tree_hash: String,
     },
     WriteTree,
+    CommitTree {
+        #[arg(required = true)]
+        tree_hash: String,
+        #[arg(short = 'p', value_parser = sha1_value_parser())]
+        commit_hash: String,
+        #[arg(short = 'm', value_parser = one_line_value_parser())]
+        message: String,
+    },
+}
+
+fn one_line_value_parser() -> impl TypedValueParser {
+    clap::builder::NonEmptyStringValueParser::new().try_map(verify_single_line)
+}
+
+fn verify_single_line(value: String) -> Result<String, String> {
+    let line_count = value.lines().count();
+    if line_count > 1 {
+        Err(format!(
+            "commit messages must be single-line, yours contained {} lines. Your message: {}",
+            line_count, value
+        ))
+    } else {
+        Ok(value)
+    }
 }
 
 fn sha1_value_parser() -> impl TypedValueParser {
@@ -86,8 +110,21 @@ fn main() -> Result<()> {
             write_tree().context("Called write-tree")?;
             ()
         }
+        Commands::CommitTree { tree_hash, commit_hash, message } => todo!(),
     }
     Ok(())
+}
+
+struct Author {
+    name: String,
+    email: String,
+}
+
+struct Commit {
+    author: Author,
+    timestamp: u64,
+    tree_hash: Vec<u8>,
+    parent_hash: Vec<u8>,
 }
 
 fn init() -> Result<()> {
@@ -101,6 +138,7 @@ fn init() -> Result<()> {
 enum ObjectType {
     Tree,
     Blob,
+    Commit,
 }
 
 impl ToString for ObjectType {
@@ -108,6 +146,7 @@ impl ToString for ObjectType {
         match self {
             ObjectType::Tree => "tree",
             ObjectType::Blob => "blob",
+            ObjectType::Commit => "tree",
         }
         .to_string()
     }
