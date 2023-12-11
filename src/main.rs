@@ -312,13 +312,21 @@ fn write_tree() -> Result<()> {
 }
 
 fn write_subtree(dir_path: impl AsRef<Path>) -> Result<(String, ObjectData)> {
-    let entries = std::fs::read_dir(dir_path)?;
+    let entries = std::fs::read_dir(dir_path)?
+        .collect::<Result<Vec<_>, _>>()
+        .context("Could not access one of the entries")?;
     let mut tree_entries = vec![];
-    for entry in entries {
-        let entry = entry.context("Coult not read one of the entries")?;
-        let meta = entry
-            .metadata()
-            .context("Could not access entry metadata")?;
+    let metadatas = entries
+        .iter()
+        .map(|e| e.metadata())
+        .collect::<Result<Vec<_>, _>>()
+        .context("Coult not access one of the entries' metadata")?;
+    let mut data = entries
+        .into_iter()
+        .zip(metadatas.into_iter())
+        .collect::<Vec<_>>();
+    data.sort_by(|(e1, _), (e2, _)| e1.file_name().cmp(&e2.file_name()));
+    for (entry, meta) in data {
         // Ignore .git directory
         if meta.is_dir() && entry.path().ends_with(".git") {
             continue;
