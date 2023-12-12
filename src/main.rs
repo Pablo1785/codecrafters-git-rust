@@ -79,6 +79,11 @@ fn url_parser() -> impl TypedValueParser {
 }
 
 fn verify_url(value: String) -> Result<reqwest::Url, String> {
+    let value = if value.ends_with("/") {
+        value
+    } else {
+        value + "/"
+    };
     reqwest::Url::from_str(&value).map_err(|e| e.to_string())
 }
 
