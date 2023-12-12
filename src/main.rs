@@ -462,7 +462,7 @@ fn commit_tree(tree_hash: String, parent_commit_hash: String, message: String) -
 async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
     let refs_url = {
         let mut refs_url = url
-            .join("/info/refs")
+            .join("info/refs")
             .context("Joining base URL with refs path")?;
         refs_url.set_query(Some("service=git-upload-pack"));
         refs_url
