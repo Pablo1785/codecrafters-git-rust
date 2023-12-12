@@ -466,9 +466,10 @@ async fn clone(mut url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
     }
     let url = url;
     let refs_url = url
-        .join("/info/refs?service=git-upload-pack")
+        .join("info/refs?service=git-upload-pack")
         .context("Joining base URL with refs path")?;
     let res = reqwest::get(refs_url).await?;
     println!("{:#?}", res.text().await.unwrap());
+    println!("{:#?}", url.as_str());
     todo!()
 }
