@@ -469,6 +469,7 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
     };
     let res = reqwest::get(refs_url.clone()).await?;
     println!("{:#?}", res);
-    println!("{:#?}", refs_url.as_str());
+    println!("Refs url: {:#?}", refs_url.as_str());
+    println!("Original url: {:#?}", url.as_str());
     todo!()
 }
