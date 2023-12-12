@@ -150,7 +150,7 @@ impl ToString for ObjectType {
         match self {
             ObjectType::Tree => "tree",
             ObjectType::Blob => "blob",
-            ObjectType::Commit => "tree",
+            ObjectType::Commit => "commit",
         }
         .to_string()
     }
