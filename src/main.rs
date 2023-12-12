@@ -476,8 +476,8 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
         refs_url.set_query(Some("service=git-upload-pack"));
         refs_url
     };
-    let res = reqwest::get(refs_url).await?;
+    let res = reqwest::get(refs_url.clone()).await?;
     println!("{:#?}", res.text().await.unwrap());
-    println!("{:#?}", url.as_str());
+    println!("{:#?}", refs_url.as_str());
     todo!()
 }
