@@ -21,6 +21,7 @@ use clap::Subcommand;
 use flate2::read::ZlibDecoder;
 use flate2::write::ZlibEncoder;
 use flate2::Compression;
+use reqwest::StatusCode;
 use sha1::{Digest, Sha1};
 
 /// Simple program to greet a person
@@ -472,9 +473,11 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
         refs_url.set_query(Some("service=git-upload-pack"));
         refs_url
     };
-    let res = reqwest::get(refs_url.clone()).await?;
+    let res = reqwest::get(refs_url.clone())
+        .await?
+        .error_for_status()
+        .context("Fetching refs MUST return 200, but didn't")?;
     println!("{:#?}", res);
-    println!("Refs url: {:#?}", refs_url.as_str());
-    println!("Original url: {:#?}", url.as_str());
+    res.bytes();
     todo!()
 }
