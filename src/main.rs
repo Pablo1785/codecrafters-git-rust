@@ -9,6 +9,7 @@ use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::path::PathBuf;
+use std::str::FromStr;
 
 use anyhow::Context;
 use anyhow::Result;
@@ -57,6 +58,28 @@ enum Commands {
         #[arg(short = 'm', value_parser = one_line_value_parser())]
         message: String,
     },
+    Clone {
+        #[arg(required = true, value_parser = url_parser())]
+        url: reqwest::Url,
+        #[arg(required = true, value_parser = path_parser())]
+        target_dir: PathBuf,
+    },
+}
+
+fn path_parser() -> impl TypedValueParser {
+    clap::builder::NonEmptyStringValueParser::new().try_map(verify_path)
+}
+
+fn verify_path(value: String) -> Result<PathBuf, String> {
+    PathBuf::from_str(&value).map_err(|e| e.to_string())
+}
+
+fn url_parser() -> impl TypedValueParser {
+    clap::builder::NonEmptyStringValueParser::new().try_map(verify_url)
+}
+
+fn verify_url(value: String) -> Result<reqwest::Url, String> {
+    reqwest::Url::from_str(&value).map_err(|e| e.to_string())
 }
 
 fn one_line_value_parser() -> impl TypedValueParser {
@@ -90,7 +113,8 @@ fn verify_sha1_length(value: String) -> Result<String, String> {
     }
 }
 
-fn main() -> Result<()> {
+#[tokio::main]
+async fn main() -> Result<()> {
     let cmd = Cli::parse();
     match cmd.command {
         Commands::Init => {
@@ -115,20 +139,11 @@ fn main() -> Result<()> {
             parent_commit_hash,
             message,
         } => commit_tree(tree_hash, parent_commit_hash, message).context("Called commit-tree")?,
+        Commands::Clone { url, target_dir } => {
+            clone(url, target_dir).await.context("Called clone")?
+        }
     }
     Ok(())
-}
-
-struct Author {
-    name: String,
-    email: String,
-}
-
-struct Commit {
-    author: Author,
-    timestamp: u64,
-    tree_hash: Vec<u8>,
-    parent_hash: Option<Vec<u8>>,
 }
 
 fn init() -> Result<()> {
@@ -442,4 +457,13 @@ fn commit_tree(tree_hash: String, parent_commit_hash: String, message: String) -
     let digest = object.hash_file().context("Saving commit object")?;
     println!("{digest}");
     Ok(())
+}
+
+async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
+    let refs_url = url
+        .join("/info/refs?service=git-upload-pack")
+        .context("Joining base URL with refs path")?;
+    let res = reqwest::get(refs_url).await?;
+    println!("{res:#?}");
+    todo!()
 }
