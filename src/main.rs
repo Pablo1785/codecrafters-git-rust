@@ -434,7 +434,7 @@ fn commit_tree(tree_hash: String, parent_commit_hash: String, message: String) -
         .context("Getting commit timestamp")?
         .as_millis();
     let content = format!(
-        "tree {}\nparent {}\nauthor John Doe <john.doe@example.com> {} -0700\n\n{}",
+        "tree {}\nparent {}\nauthor John Doe <john.doe@example.com> {} -0700\n\n{}\n",
         tree_hash, parent_commit_hash, timestamp, message
     )
     .into_bytes();
