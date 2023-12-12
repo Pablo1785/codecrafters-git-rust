@@ -53,7 +53,7 @@ enum Commands {
         #[arg(required = true)]
         tree_hash: String,
         #[arg(short = 'p', value_parser = sha1_value_parser())]
-        commit_hash: String,
+        parent_commit_hash: String,
         #[arg(short = 'm', value_parser = one_line_value_parser())]
         message: String,
     },
@@ -110,7 +110,11 @@ fn main() -> Result<()> {
             write_tree().context("Called write-tree")?;
             ()
         }
-        Commands::CommitTree { tree_hash, commit_hash, message } => todo!(),
+        Commands::CommitTree {
+            tree_hash,
+            parent_commit_hash,
+            message,
+        } => commit_tree(tree_hash, parent_commit_hash, message).context("Called commit-tree")?,
     }
     Ok(())
 }
@@ -124,7 +128,7 @@ struct Commit {
     author: Author,
     timestamp: u64,
     tree_hash: Vec<u8>,
-    parent_hash: Vec<u8>,
+    parent_hash: Option<Vec<u8>>,
 }
 
 fn init() -> Result<()> {
@@ -226,6 +230,8 @@ fn get_decoded_object_file_content(object_hash: &str) -> Result<ObjectData> {
         .collect::<Vec<_>>();
     let object_type = if b"tree".as_slice() == object_type {
         ObjectType::Tree
+    } else if b"commit".as_slice() == object_type {
+        ObjectType::Commit
     } else {
         ObjectType::Blob
     };
@@ -420,4 +426,20 @@ fn write_subtree(dir_path: impl AsRef<Path>) -> Result<(String, ObjectData)> {
         .hash_file()
         .context("Saving the main tree object failed")?;
     Ok((tree_hash, object))
+}
+
+fn commit_tree(tree_hash: String, parent_commit_hash: String, message: String) -> Result<()> {
+    let timestamp = std::time::SystemTime::now()
+        .elapsed()
+        .context("Getting commit timestamp")?
+        .as_millis();
+    let content = format!(
+        "tree {}\nparent {}\nauthor John Doe <john.doe@example.com> {} -0700\n\n{}",
+        tree_hash, parent_commit_hash, timestamp, message
+    )
+    .into_bytes();
+    let object = ObjectData::new(ObjectType::Commit, &content);
+    let digest = object.hash_file().context("Saving commit object")?;
+    println!("{digest}");
+    Ok(())
 }
