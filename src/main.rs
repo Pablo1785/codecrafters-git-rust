@@ -477,7 +477,6 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
         .await?
         .error_for_status()
         .context("Fetching refs MUST return 200, but didn't")?;
-    println!("{:#?}", res);
-    res.bytes();
+    println!("{:#?}", res.text().await.unwrap());
     todo!()
 }
