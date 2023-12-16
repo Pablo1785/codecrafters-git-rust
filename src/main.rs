@@ -477,6 +477,15 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
         .await?
         .error_for_status()
         .context("Fetching refs MUST return 200, but didn't")?;
-    println!("{:#?}", res.text().await.unwrap());
+    let smart_reply_text = res.text().await.context("Reading 'info/refs' response")?;
+    println!("SMART REPLY TEXT: {}", smart_reply_text);
+    smart_reply_text.lines().filter(|line| {
+        todo!()
+    });
+    todo!()
+}
+
+
+fn pkt_line(input: String) -> Result<()> {
     todo!()
 }
