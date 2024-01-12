@@ -561,7 +561,12 @@ fn parse_pkt_line<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
         .count();
     let (content, input) = input.split_at(actual_pkt_line_len);
     let content = String::from_utf8(content.to_vec()).context("Content was not valid UTF-8")?;
-    let (_line_feed, input) = input.split_at(1);
+    let split_idx = if input.len() > 0 && input[0] == b'\n' {
+        1
+    } else {
+        0
+    };
+    let (_line_feed, input) = input.split_at(split_idx);
 
     Ok((content, input))
 }
