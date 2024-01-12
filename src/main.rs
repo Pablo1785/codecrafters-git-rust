@@ -538,7 +538,7 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
     println!("Want head ref: {}", want_head_ref);
     let want_list = format!("{}{}", want_cap_list, want_head_ref);
     let have_list = "";
-    let compute_request = format!("{}{}0000", want_list, have_list);
+    let compute_request = format!("{}{}done", want_list, have_list);
     println!("Compute request:\n{}", compute_request);
 
     let git_upload_pack_url = url
