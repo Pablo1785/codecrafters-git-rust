@@ -223,7 +223,7 @@ impl ObjectData {
         let dir_path = PathBuf::from(".git/objects").join(dir_name);
         std::fs::create_dir_all(&dir_path).context("Creating parent directory for the object")?;
         let path = dir_path.join(file_name);
-        let file = File::create(path).context("Creating object file")?;
+        let file = File::create(path).context("Creating object file...")?;
 
         // Write to object file
         let mut encoder = ZlibEncoder::new(file, Compression::default());
