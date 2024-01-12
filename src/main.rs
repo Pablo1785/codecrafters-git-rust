@@ -482,6 +482,20 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
     let smart_reply_bytes = res.bytes().await.context("Reading 'info/refs' response")?;
     let mut smart_reply_input = smart_reply_bytes.chunk();
     let mut lines: Vec<String> = vec![];
+    // Parse initial line
+    match parse_pkt_line(&smart_reply_input) {
+        Ok((content, rest)) => {
+            lines.push(content);
+            smart_reply_input = rest;
+        }
+        Err(ParseError::NoContent) => {
+            return Err(ParseError::NoContent)
+                .context("Git clone parsing first line of smart reply")
+        }
+        Err(ParseError::Actual(err)) => {
+            return Err(err.context("Git clone parsing initial smart reply"))
+        }
+    }
     loop {
         match parse_pkt_line(&smart_reply_input) {
             Ok((content, rest)) => {
@@ -525,13 +539,7 @@ fn parse_pkt_line<'a>(input: &'a [u8]) -> core::result::Result<(String, &'a [u8]
         return Err(ParseError::NoContent);
     }
 
-    let actual_pkt_line_len = input
-        .iter()
-        .cloned()
-        .enumerate()
-        .take_while(|(idx, curr_byte)| idx < &content_len && curr_byte != &b'\0')
-        .count();
-    let (content, input) = input.split_at(actual_pkt_line_len);
+    let (content, input) = input.split_at(content_len);
     let content = String::from_utf8(content.to_vec()).context("Content was not valid UTF-8")?;
 
     Ok((content, input))
