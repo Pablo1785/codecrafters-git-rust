@@ -15,6 +15,7 @@ use anyhow::Context;
 use anyhow::Result;
 
 use anyhow::anyhow;
+use bytes::Buf;
 use clap::builder::TypedValueParser;
 use clap::Parser;
 use clap::Subcommand;
@@ -23,6 +24,7 @@ use flate2::write::ZlibEncoder;
 use flate2::Compression;
 use reqwest::StatusCode;
 use sha1::{Digest, Sha1};
+use thiserror::Error;
 
 /// Simple program to greet a person
 #[derive(Parser, Debug)]
@@ -203,7 +205,7 @@ impl ObjectData {
         let content = self.build_file_content();
 
         // Hash it
-        let mut hasher = Sha1::new();
+        let mut hasher = <Sha1 as Digest>::new();
         hasher.update(&content);
         hasher.finalize().to_vec()
     }
@@ -478,29 +480,59 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
         .error_for_status()
         .context("Fetching refs MUST return 200, but didn't")?;
     let smart_reply_bytes = res.bytes().await.context("Reading 'info/refs' response")?;
-    smart_reply_bytes.iter().filter(|line| todo!());
+    let mut smart_reply_input = smart_reply_bytes.chunk();
+    let mut lines: Vec<String> = vec![];
+    loop {
+        match parse_pkt_line(&smart_reply_input) {
+            Ok((content, rest)) => {
+                lines.push(content);
+                smart_reply_input = rest;
+            }
+            Err(ParseError::NoContent) => break,
+            Err(ParseError::Actual(err)) => {
+                return Err(err.context("Git clone parsing initial smart reply"))
+            }
+        }
+    }
+    println!("Parsed lines: {:#?}", lines);
     todo!()
 }
 
-fn parse_pkt_line(input: &[u8]) -> Result<String> {
-    let mut content_len_bytes: [u8; 8] = [0; 8];
-    for (idx, &b) in input.iter().take(4).enumerate() {
-        if idx < 4 {
-            content_len_bytes[idx] = b;
-        }
-    }
-    let content_len = u64::from_ne_bytes(content_len_bytes);
-    let content = input
-        .into_iter()
-        .cloned()
-        .skip(4)
-        .take(
-            content_len
-                .try_into()
-                .context("Converting u64 to usize for pkt-line content length")?,
-        )
-        .collect::<Vec<_>>();
-    let content = String::from_utf8(content)?;
+#[derive(Debug, Error)]
+enum ParseError {
+    #[error(transparent)]
+    Actual(#[from] anyhow::Error),
+    #[error("No more content to parse")]
+    NoContent,
+}
 
-    Ok(content)
+/// Parse one pkt line
+fn parse_pkt_line<'a>(input: &'a [u8]) -> core::result::Result<(String, &'a [u8]), ParseError> {
+    let content_len_header_size = std::mem::size_of::<u32>();
+    if input.len() < content_len_header_size {
+        return Err(ParseError::NoContent);
+    }
+    let (content_len_bytes, input) = input.split_at(content_len_header_size);
+
+    let content_len: usize = u32::from_ne_bytes(
+        content_len_bytes
+            .try_into()
+            .expect("Content len must be checked to be exactly 4 bytes at this point"),
+    )
+    .try_into()
+    .context("Converting u32 to usize for pkt-line content length")?;
+    if content_len == 0 {
+        return Err(ParseError::NoContent);
+    }
+
+    let actual_pkt_line_len = input
+        .iter()
+        .cloned()
+        .enumerate()
+        .take_while(|(idx, curr_byte)| idx < &content_len && curr_byte != &b'\0')
+        .count();
+    let (content, input) = input.split_at(actual_pkt_line_len);
+    let content = String::from_utf8(content.to_vec()).context("Content was not valid UTF-8")?;
+
+    Ok((content, input))
 }
