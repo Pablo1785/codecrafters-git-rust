@@ -496,7 +496,7 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
             return Err(err.context("Git clone parsing initial smart reply"))
         }
     }
-    let (_, mut smart_reply_input) = parse_str(&smart_reply_input, "0000")?;
+    let (_, mut smart_reply_input) = parse_bytes(&smart_reply_input, b"0000")?;
     loop {
         match parse_pkt_line(&smart_reply_input) {
             Ok((content, rest)) => {
@@ -565,19 +565,17 @@ fn parse_pkt_line<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
     Ok((content, input))
 }
 
-fn parse_str<'a>(input: &'a [u8], value: &str) -> ParseResult<'a, String> {
-    let original_value = value;
-    let value = value.as_bytes();
+fn parse_bytes<'a>(input: &'a [u8], value: &[u8]) -> ParseResult<'a, String> {
     if value.len() > input.len() {
         return Err(ParseError::NoContent);
     }
     let parsed_len = input
         .iter()
-        .zip(value.into_iter())
+        .zip(value.iter())
         .take_while(|(i, b)| i == b)
         .count();
     let (parsed_bytes, input) = input.split_at(parsed_len);
-    let parsed_value = String::from_utf8(parsed_bytes.to_vec())
-        .context(anyhow!("Parsing string: {}", original_value))?;
+    let parsed_value =
+        String::from_utf8(parsed_bytes.to_vec()).context(anyhow!("Parsing bytes: {:#?}", value))?;
     Ok((parsed_value, input))
 }
