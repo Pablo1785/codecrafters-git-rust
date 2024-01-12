@@ -477,15 +477,30 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
         .await?
         .error_for_status()
         .context("Fetching refs MUST return 200, but didn't")?;
-    let smart_reply_text = res.text().await.context("Reading 'info/refs' response")?;
-    println!("SMART REPLY TEXT: {}", smart_reply_text);
-    smart_reply_text.lines().filter(|line| {
-        todo!()
-    });
+    let smart_reply_bytes = res.bytes().await.context("Reading 'info/refs' response")?;
+    smart_reply_bytes.iter().filter(|line| todo!());
     todo!()
 }
 
+fn parse_pkt_line(input: &[u8]) -> Result<String> {
+    let mut content_len_bytes: [u8; 8] = [0; 8];
+    for (idx, &b) in input.iter().take(4).enumerate() {
+        if idx < 4 {
+            content_len_bytes[idx] = b;
+        }
+    }
+    let content_len = u64::from_ne_bytes(content_len_bytes);
+    let content = input
+        .into_iter()
+        .cloned()
+        .skip(4)
+        .take(
+            content_len
+                .try_into()
+                .context("Converting u64 to usize for pkt-line content length")?,
+        )
+        .collect::<Vec<_>>();
+    let content = String::from_utf8(content)?;
 
-fn pkt_line(input: String) -> Result<()> {
-    todo!()
+    Ok(content)
 }
