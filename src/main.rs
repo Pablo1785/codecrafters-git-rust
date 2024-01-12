@@ -537,6 +537,13 @@ fn parse_pkt_line<'a>(input: &'a [u8]) -> core::result::Result<(String, &'a [u8]
     .context("Converting u32 to usize for pkt-line content length")?;
     if content_len == 0 {
         return Err(ParseError::NoContent);
+    } else if content_len > input.len() {
+        return Err(anyhow!(
+            "Bad content len header: content_len: {} input_len: {}",
+            content_len,
+            input.len()
+        )
+        .into());
     }
 
     let (content, input) = input.split_at(content_len);
