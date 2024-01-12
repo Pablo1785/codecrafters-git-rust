@@ -527,6 +527,8 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
         .len()
         .try_into()
         .context("Converting cap list len to u32")?;
+    let want_cap_list_len = want_cap_list_len + 4; // Include the initial 4 bytes in the total length
+    let want_cap_list_len = hex::encode(want_cap_list_len.to_ne_bytes());
     let want_cap_list = format!("{:0>4}{}", want_cap_list_len, want_cap_list);
     println!("Want cap list: {}", want_cap_list);
     let want_head_ref = format!("want {}\n", head_ref_id);
@@ -534,7 +536,9 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
         .len()
         .try_into()
         .context("Converting head ref len to u32")?;
-    let want_head_ref = format!("0032{}", want_head_ref);
+    let want_head_ref_len = want_head_ref_len + 4; // Include the initial 4 bytes in the total length
+    let want_head_ref_len = hex::encode(want_head_ref_len.to_ne_bytes());
+    let want_head_ref = format!("{:0>4}{}", want_head_ref_len, want_head_ref);
     println!("Want head ref: {}", want_head_ref);
     let want_list = format!("{}", want_head_ref);
     let undocumented_null_byte = "0000";
@@ -580,6 +584,7 @@ fn parse_pkt_line<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
     }
     let (content_len_bytes, input) = input.split_at(content_len_header_size);
 
+    let content_len_bytes = hex::decode(content_len_bytes).context("Decoding pkt line length")?;
     let content_len: usize = u32::from_ne_bytes(
         content_len_bytes
             .try_into()
