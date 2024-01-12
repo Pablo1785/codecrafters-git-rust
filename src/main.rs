@@ -524,13 +524,24 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
         .take(1)
         .count();
     let (head_ref_id, _) = null_terminated_head_ref.split_at(head_ref_id_idx);
-    let want_list = b"want "
+    let want_cap_list: Vec<_> = b"want "
         .into_iter()
         .chain(cap_list.into_iter())
         .chain(b"\n".into_iter())
-        .chain(b"want ".into_iter())
+        .collect();
+    let want_cap_list_len = want_cap_list.len().to_ne_bytes();
+    let want_head_ref: Vec<_> = b"want "
+        .into_iter()
         .chain(head_ref_id.into_iter())
-        .chain(b"\n".into_iter());
+        .chain(b"\n".into_iter())
+        .collect();
+    let want_head_ref_len = want_head_ref.len().to_ne_bytes();
+    let want_list = want_cap_list_len
+        .iter()
+        .skip(4)
+        .chain(want_cap_list.into_iter())
+        .chain(want_head_ref_len.iter().skip(4))
+        .chain(want_head_ref.into_iter());
     let have_list = b"".into_iter();
     let compute_request = want_list.chain(have_list).chain(b"0000".into_iter());
     let git_upload_pack_url = url
