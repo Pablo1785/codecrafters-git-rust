@@ -511,45 +511,42 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
         }
     }
     println!("Parsed lines: {:#?}", lines);
-    let cap_list_idx = lines[1]
-        .as_bytes()
-        .into_iter()
-        .take_while(|b| b != &&b'\0')
-        .take(1)
-        .count();
-    let (null_terminated_head_ref, cap_list) = lines[1].as_bytes().split_at(cap_list_idx);
-    let head_ref_id_idx = null_terminated_head_ref
-        .iter()
-        .take_while(|b| b != &&b' ')
-        .take(1)
-        .count();
-    let (head_ref_id, _) = null_terminated_head_ref.split_at(head_ref_id_idx);
-    let want_cap_list: Vec<_> = b"want "
-        .into_iter()
-        .chain(cap_list.into_iter())
-        .chain(b"\n".into_iter())
-        .collect();
-    let want_cap_list_len = want_cap_list.len().to_ne_bytes();
-    let want_head_ref: Vec<_> = b"want "
-        .into_iter()
-        .chain(head_ref_id.into_iter())
-        .chain(b"\n".into_iter())
-        .collect();
-    let want_head_ref_len = want_head_ref.len().to_ne_bytes();
-    let want_list = want_cap_list_len
-        .iter()
-        .skip(4)
-        .chain(want_cap_list.into_iter())
-        .chain(want_head_ref_len.iter().skip(4))
-        .chain(want_head_ref.into_iter());
-    let have_list = b"".into_iter();
-    let compute_request = want_list.chain(have_list).chain(b"0000".into_iter());
+    let mut head_iter = lines[1].split('\0');
+    let head_ref = head_iter
+        .next()
+        .ok_or(anyhow!("Second line must contain a null byte"))?;
+    let cap_list = head_iter.next().ok_or(anyhow!(
+        "Second line must contain a list of capabilities that follow a null byte"
+    ))?;
+    let head_ref_id = head_ref
+        .split(' ')
+        .next()
+        .ok_or(anyhow!("Head ref must contain a space"))?;
+    let want_cap_list = format!("want {}\n", cap_list);
+    let want_cap_list_len: u32 = want_cap_list
+        .len()
+        .try_into()
+        .context("Converting cap list len to u32")?;
+    let want_cap_list = format!("{}{}", want_cap_list_len, want_cap_list);
+    println!("Want cap list: {}", want_cap_list);
+    let want_head_ref = format!("want {}\n", head_ref_id);
+    let want_head_ref_len: u32 = want_head_ref
+        .len()
+        .try_into()
+        .context("Converting head ref len to u32")?;
+    let want_head_ref = format!("{}{}", want_head_ref_len, want_head_ref);
+    println!("Want head ref: {}", want_head_ref);
+    let want_list = format!("{}{}", want_cap_list, want_head_ref);
+    let have_list = "";
+    let compute_request = format!("{}{}0000", want_list, have_list);
+    println!("Compute request:\n{}", compute_request);
+
     let git_upload_pack_url = url
         .join("git-upload-pack")
         .context("Joining base url with git upload pack service name in clone")?;
     let res = reqwest::Client::new()
         .post(git_upload_pack_url)
-        .body(compute_request.cloned().collect::<Vec<_>>())
+        .body(compute_request)
         .header(CONTENT_TYPE, "application/x-git-upload-pack-request")
         .send()
         .await
