@@ -540,7 +540,7 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
     let undocumented_null_byte = "0000";
     let have_list = "";
     let compute_request = format!(
-        "{}{}{}0009done",
+        "{}{}{}0009done\n",
         want_list, undocumented_null_byte, have_list
     );
     println!("Compute request:\n{}", compute_request);
