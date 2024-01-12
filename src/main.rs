@@ -537,7 +537,7 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
     let want_head_ref = format!("{:0>4}{}", want_head_ref_len, want_head_ref);
     println!("Want head ref: {}", want_head_ref);
     let want_list = format!("{}{}", want_cap_list, want_head_ref);
-    let undocumented_null_byte = "\0";
+    let undocumented_null_byte = "0000";
     let have_list = "";
     let compute_request = format!("{}{}{}done", want_list, undocumented_null_byte, have_list);
     println!("Compute request:\n{}", compute_request);
