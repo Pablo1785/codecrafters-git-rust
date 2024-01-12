@@ -528,8 +528,8 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
         .try_into()
         .context("Converting cap list len to u32")?;
     let want_cap_list_len = want_cap_list_len + 4; // Include the initial 4 bytes in the total length
-    let want_cap_list_len = hex::encode(want_cap_list_len.to_string());
-    let want_cap_list = format!("{:0>4}{}", want_cap_list_len, want_cap_list);
+    let want_cap_list_len = hex::encode(want_cap_list_len.to_be_bytes());
+    let want_cap_list = format!("{}{}", want_cap_list_len, want_cap_list);
     println!("Want cap list: {}", want_cap_list);
     let want_head_ref = format!("want {}\n", head_ref_id);
     let want_head_ref_len: u32 = want_head_ref
@@ -537,8 +537,8 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
         .try_into()
         .context("Converting head ref len to u32")?;
     let want_head_ref_len = want_head_ref_len + 4; // Include the initial 4 bytes in the total length
-    let want_head_ref_len = hex::encode(want_head_ref_len.to_string());
-    let want_head_ref = format!("{:0>4}{}", want_head_ref_len, want_head_ref);
+    let want_head_ref_len = hex::encode(want_head_ref_len.to_be_bytes());
+    let want_head_ref = format!("{}{}", want_head_ref_len, want_head_ref);
     println!("Want head ref: {}", want_head_ref);
     let want_list = format!("{}", want_head_ref);
     let undocumented_null_byte = "0000";
