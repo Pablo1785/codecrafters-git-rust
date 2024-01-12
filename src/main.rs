@@ -490,7 +490,7 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
         }
         Err(ParseError::NoContent) => {
             return Err(ParseError::NoContent)
-                .context("Git clone parsing first line of smart reply")
+                .context("Git clone parsing first line of smart reply.")
         }
         Err(ParseError::Actual(err)) => {
             return Err(err.context("Git clone parsing initial smart reply"))
