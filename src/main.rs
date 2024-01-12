@@ -543,7 +543,7 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
         .send()
         .await
         .context("First negotiation request")?;
-    println!("Negotiation response status: {}", res.status());
+    println!("Negotiation response: {:#?}", res);
     todo!()
 }
 
