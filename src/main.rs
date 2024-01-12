@@ -510,17 +510,25 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
         }
     }
     println!("Parsed lines: {:#?}", lines);
-    let cap_list: Vec<_> = lines[1]
+    let cap_list_idx = lines[1]
         .as_bytes()
         .into_iter()
-        .skip_while(|b| b != &&b'\0')
-        .skip(1)
-        .collect();
+        .take_while(|b| b != &&b'\0')
+        .take(1)
+        .count();
+    let (null_terminated_head_ref, cap_list) = lines[1].as_bytes().split_at(cap_list_idx);
+    let head_ref_id_idx = null_terminated_head_ref
+        .iter()
+        .take_while(|b| b != &&b' ')
+        .take(1)
+        .count();
+    let (head_ref_id, _) = null_terminated_head_ref.split_at(head_ref_id_idx);
     let mut ref_discovery_req = b"want "
         .into_iter()
         .chain(cap_list.into_iter())
         .chain(b"\n".into_iter())
-        .chain(b"want ".into_iter());
+        .chain(b"want ".into_iter())
+        .chain(head_ref_id.into_iter());
     todo!()
 }
 
