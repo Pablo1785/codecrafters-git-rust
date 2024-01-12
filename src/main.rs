@@ -496,6 +496,7 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
             return Err(err.context("Git clone parsing initial smart reply"))
         }
     }
+    let (_, mut smart_reply_input) = parse_str(&smart_reply_input, "0000")?;
     loop {
         match parse_pkt_line(&smart_reply_input) {
             Ok((content, rest)) => {
@@ -519,8 +520,7 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
         .into_iter()
         .chain(cap_list.into_iter())
         .chain(b"\n".into_iter())
-        .chain(b"want ".into_iter())
-        .chain(other);
+        .chain(b"want ".into_iter());
     todo!()
 }
 
