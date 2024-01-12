@@ -539,7 +539,7 @@ fn parse_pkt_line<'a>(input: &'a [u8]) -> core::result::Result<(String, &'a [u8]
         return Err(ParseError::NoContent);
     } else if content_len > input.len() {
         return Err(anyhow!(
-            "Bad content len header: content_len: {} input_len: {}",
+            "Bad content len header: content_len: {}, input_len: {}",
             content_len,
             input.len()
         )
