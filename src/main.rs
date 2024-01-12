@@ -520,8 +520,10 @@ enum ParseError {
     NoContent,
 }
 
+type ParseResult<'a, T> = core::result::Result<(T, &'a [u8]), ParseError>;
+
 /// Parse one pkt line
-fn parse_pkt_line<'a>(input: &'a [u8]) -> core::result::Result<(String, &'a [u8]), ParseError> {
+fn parse_pkt_line<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
     let content_len_header_size = std::mem::size_of::<u32>();
     if input.len() < content_len_header_size {
         return Err(ParseError::NoContent);
@@ -537,17 +539,33 @@ fn parse_pkt_line<'a>(input: &'a [u8]) -> core::result::Result<(String, &'a [u8]
     .context("Converting u32 to usize for pkt-line content length")?;
     if content_len == 0 {
         return Err(ParseError::NoContent);
-    } else if content_len > input.len() {
-        return Err(anyhow!(
-            "Bad content len header: content_len: {}, input_len: {}",
-            content_len,
-            input.len()
-        )
-        .into());
     }
 
-    let (content, input) = input.split_at(content_len);
+    let actual_pkt_line_len = input
+        .iter()
+        .cloned()
+        .enumerate()
+        .take_while(|(idx, curr_byte)| idx < &content_len && curr_byte != &b'\n')
+        .count();
+    let (content, input) = input.split_at(actual_pkt_line_len);
     let content = String::from_utf8(content.to_vec()).context("Content was not valid UTF-8")?;
 
     Ok((content, input))
+}
+
+fn parse_str<'a>(input: &'a [u8], value: &str) -> ParseResult<'a, String> {
+    let original_value = value;
+    let value = value.as_bytes();
+    if value.len() > input.len() {
+        return Err(ParseError::NoContent);
+    }
+    let parsed_len = input
+        .iter()
+        .zip(value.into_iter())
+        .take_while(|(i, b)| i == b)
+        .count();
+    let (parsed_bytes, input) = input.split_at(parsed_len);
+    let parsed_value = String::from_utf8(parsed_bytes.to_vec())
+        .context(anyhow!("Parsing string: {}", original_value))?;
+    Ok((parsed_value, input))
 }
