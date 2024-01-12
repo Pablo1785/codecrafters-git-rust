@@ -585,7 +585,16 @@ fn parse_pkt_line<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
     let (content_len_bytes, input) = input.split_at(content_len_header_size);
 
     let content_len_bytes = hex::decode(content_len_bytes).context("Decoding pkt line length")?;
-    let content_len: usize = u64::from_ne_bytes(
+    let content_len_bytes = if content_len_bytes.len() < 4 {
+        let mut padded_bytes = vec![0u8; 4];
+        for (idx, b) in content_len_bytes.into_iter().enumerate() {
+            padded_bytes[3 - idx] = b;
+        }
+        padded_bytes
+    } else {
+        content_len_bytes
+    };
+    let content_len: usize = u32::from_ne_bytes(
         content_len_bytes
             .try_into()
             .expect("Content len must be checked to be exactly 4 bytes at this point"),
