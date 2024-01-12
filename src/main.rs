@@ -22,6 +22,7 @@ use clap::Subcommand;
 use flate2::read::ZlibDecoder;
 use flate2::write::ZlibEncoder;
 use flate2::Compression;
+use reqwest::header::CONTENT_TYPE;
 use reqwest::StatusCode;
 use sha1::{Digest, Sha1};
 use thiserror::Error;
@@ -523,12 +524,31 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
         .take(1)
         .count();
     let (head_ref_id, _) = null_terminated_head_ref.split_at(head_ref_id_idx);
-    let mut ref_discovery_req = b"want "
+    let want_list = b"want "
         .into_iter()
         .chain(cap_list.into_iter())
         .chain(b"\n".into_iter())
         .chain(b"want ".into_iter())
-        .chain(head_ref_id.into_iter());
+        .chain(head_ref_id.into_iter())
+        .chain(b"\n".into_iter());
+    let have_list = b"".into_iter();
+    let compute_request = want_list.chain(have_list).chain(b"0000".into_iter());
+    let git_upload_pack_url = url
+        .join("git-upload-pack")
+        .context("Joining base url with git upload pack service name in clone")?;
+    let res = reqwest::Client::new()
+        .post(git_upload_pack_url)
+        .body(compute_request.cloned().collect::<Vec<_>>())
+        .header(CONTENT_TYPE, "application/x-git-upload-pack-request")
+        .send()
+        .await
+        .context("First negotiation request")?;
+    println!(
+        "Negotiation response: {}",
+        res.text()
+            .await
+            .context("Reading negotiation request body")?
+    );
     todo!()
 }
 
