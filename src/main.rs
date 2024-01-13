@@ -653,3 +653,15 @@ fn parse_bytes<'a>(input: &'a [u8], value: &[u8]) -> ParseResult<'a, String> {
         String::from_utf8(parsed_bytes.to_vec()).context(anyhow!("Parsing bytes: {:#?}", value))?;
     Ok((parsed_value, input))
 }
+
+fn parse_pack_file<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
+    let object_count: Vec<_> = input.iter().skip(8).take(4).collect(); // Ignore "PACK" and version number, 4 bytes each
+    let object_type_size: Vec<_> = input
+        .iter()
+        .skip(13)
+        .take_while(|&&b| ((1 << 7) & b) > 0)
+        .take(1)
+        .collect(); // Ignore header and one null byte, each type/size byte starts with a '1', last byte starts with a '0' so take one extra
+
+    todo!()
+}
