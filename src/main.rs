@@ -356,6 +356,7 @@ fn parse_tree_entry<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
     //     return Err(ParseError::NoContent);
     // }
     if input.len() <= to_skip {
+        println!("Unparsed input: {:#?}", input);
         return Err(ParseError::NoContent);
     }
     let unparsed_input = &input[to_skip..];
