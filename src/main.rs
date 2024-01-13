@@ -663,17 +663,21 @@ fn parse_bytes<'a>(input: &'a [u8], value: &[u8]) -> ParseResult<'a, String> {
 }
 
 fn parse_pack_file<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
-    let object_count: Vec<_> = input.iter().skip(8).take(4).collect(); // Ignore "PACK" and version number, 4 bytes each
-    let mut counter = 1;
-    let mut total_skip = 13;
-    while total_skip < input.len() {
+    let object_count: Vec<_> = input.iter().skip(8).take(4).cloned().collect(); // Ignore "PACK" and version number, 4 bytes each
+    let object_count: u32 = u32::from_be_bytes(
+        object_count
+            .try_into()
+            .map_err(|_| anyhow!("There must be 4b object count in the header"))?,
+    );
+    let mut total_skip = 13; // Ignore header and one null byte
+    for i in 0..object_count {
         let object_type_size: Vec<_> = input
             .iter()
             .skip(total_skip)
-            .take_while(|&&b| ((1 << 7) & b) > 0)
+            .take_while(|&&b| (0b10000000 & b) > 0)
             .take(1)
             .map(|&b| b as u64)
-            .collect(); // Ignore header and one null byte, each type/size byte starts with a '1', last byte starts with a '0' so take one extra
+            .collect(); // Each type/size byte starts with a '1', last byte starts with a '0' so take one extra
         total_skip += object_type_size.len();
         let first_line: u64 = 0b1111 & object_type_size[0];
         let mut size: u64 = first_line; // TODO: Expand to arbitrary bit length
@@ -682,9 +686,8 @@ fn parse_pack_file<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
             size = size | ((size_byte & 0b1111111) << bit_shift);
             bit_shift += 7;
         }
-        println!("Size of {}th object: {}", counter, size);
+        println!("Size of {}th object: {}", i, size);
         total_skip += size as usize;
-        counter += 1;
     }
     todo!()
 }
