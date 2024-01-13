@@ -320,32 +320,44 @@ fn parse_all_tree_entries<'a>(input: &'a [u8]) -> ParseResult<'a, Vec<String>> {
 }
 
 fn parse_tree_entry<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
-    let mut total_skip_counter = 0;
-    let mut output = vec![];
-    let mut skip_sha_counter = 41;
-    let mut iter = input.into_iter();
-    while let Some(b) = iter.next() {
-        total_skip_counter += 1;
-        if b == &b' ' {
-            break;
-        }
-        if skip_sha_counter > 0 {
-            skip_sha_counter -= 1;
-        }
-    }
-    while let Some(b) = iter.next() {
-        total_skip_counter += 1;
-        if b == &b'\0' {
-            break;
-        }
-        output.push(*b);
-    }
-    if output.len() == 0 {
-        return Err(ParseError::NoContent);
-    }
-    let unparsed_input = &input[total_skip_counter..];
+    let name_bytes: Vec<_> = input
+        .iter()
+        .skip_while(|b| b != &&b' ')
+        .skip(1)
+        .take_while(|b| b != &&b'\0')
+        .cloned()
+        .collect();
+    let to_skip = input
+        .iter()
+        .take_while(|b| b != &&b' ')
+        .take(1)
+        .take_while(|b| b != &&b'\0')
+        .take(1)
+        .count()
+        + 20
+        + 1;
+    // while let Some(b) = iter.next() {
+    //     total_skip_counter += 1;
+    //     if b == &b' ' {
+    //         break;
+    //     }
+    //     if skip_sha_counter > 0 {
+    //         skip_sha_counter -= 1;
+    //     }
+    // }
+    // while let Some(b) = iter.next() {
+    //     total_skip_counter += 1;
+    //     if b == &b'\0' {
+    //         break;
+    //     }
+    //     output.push(*b);
+    // }
+    // if output.len() == 0 {
+    //     return Err(ParseError::NoContent);
+    // }
+    let unparsed_input = &input[to_skip..];
     let tree_object_name =
-        String::from_utf8(output).context(anyhow!("Decoding tree object name as utf8"))?;
+        String::from_utf8(name_bytes).context(anyhow!("Decoding tree object name as utf8"))?;
     Ok((tree_object_name, unparsed_input))
 }
 
