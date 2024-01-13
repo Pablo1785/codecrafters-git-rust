@@ -293,6 +293,7 @@ fn hash_file(file_path: &str) -> Result<()> {
 
 fn ls_tree(tree_hash: &str) -> Result<()> {
     let ObjectData { content, .. } = get_decoded_object_file_content(tree_hash)?;
+    println!("Total object content len in bytes: {}", content.len());
     let (tree_object_names, _unparsed_input) = parse_all_tree_entries(&content)
         .context("Parsing decoded object file content as tree entries")?;
     for name in tree_object_names {
