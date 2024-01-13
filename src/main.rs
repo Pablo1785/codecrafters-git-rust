@@ -339,9 +339,13 @@ fn parse_tree_entry<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
         .take(1)
         .take_while(|b| b != &&b'\0')
         .take(1)
-        .count()
-        + 20
-        + 1;
+        .count();
+
+    println!(
+        "Mode + space + name + nullbyte length in bytes: {}",
+        to_skip
+    );
+    let to_skip = to_skip + 21;
     // while let Some(b) = iter.next() {
     //     total_skip_counter += 1;
     //     if b == &b' ' {
