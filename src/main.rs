@@ -262,8 +262,6 @@ fn get_decoded_object_file_content(object_hash: &str) -> Result<ObjectData> {
 
     let content = bytes
         .iter()
-        .skip_while(|b| b != &&b' ')
-        .skip(1)
         .skip_while(|b| b != &&b'\0')
         .skip(1)
         .cloned()
@@ -294,6 +292,7 @@ fn hash_file(file_path: &str) -> Result<()> {
 fn ls_tree(tree_hash: &str) -> Result<()> {
     let ObjectData { content, .. } = get_decoded_object_file_content(tree_hash)?;
     println!("Total object content len in bytes: {}", content.len());
+    println!("Is first byte null: {}", content[0] == b'\0');
     let (tree_object_names, _unparsed_input) = parse_all_tree_entries(&content)
         .context("Parsing decoded object file content as tree entries")?;
     for name in tree_object_names {
@@ -342,7 +341,7 @@ fn parse_tree_entry<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
         "Mode + space + name + nullbyte length in bytes: {}",
         to_skip
     );
-    let to_skip = to_skip + 20 + 1 + 1;
+    let to_skip = to_skip + 20 + 1;
     // while let Some(b) = iter.next() {
     //     total_skip_counter += 1;
     //     if b == &b' ' {
