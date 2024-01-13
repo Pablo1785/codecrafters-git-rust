@@ -293,7 +293,12 @@ fn hash_file(file_path: &str) -> Result<()> {
 
 fn ls_tree(tree_hash: &str) -> Result<()> {
     let ObjectData { content, .. } = get_decoded_object_file_content(tree_hash)?;
-    let (_, tree_object_names) = parse_all_tree_entries(&content)?;
+    println!(
+        "{}",
+        String::from_utf8(content.clone()).expect("Should be valid utf8")
+    );
+    let (tree_object_names, _unparsed_input) = parse_all_tree_entries(&content)
+        .context("Parsing decoded object file content as tree entries")?;
 
     for name in tree_object_names {
         println!("{name}");
@@ -301,17 +306,17 @@ fn ls_tree(tree_hash: &str) -> Result<()> {
     Ok(())
 }
 
-fn parse_all_tree_entries(input: &[u8]) -> Result<(&[u8], Vec<String>)> {
+fn parse_all_tree_entries<'a>(input: &'a [u8]) -> ParseResult<'a, Vec<String>> {
     let mut unparsed_input = input;
     let mut output = vec![];
-    while let Ok((i, o)) = parse_tree_entry(unparsed_input) {
+    while let Ok((parsed_entry, i)) = parse_tree_entry(unparsed_input) {
         unparsed_input = i;
-        output.push(o);
+        output.push(parsed_entry);
     }
-    Ok((unparsed_input, output))
+    Ok((output, unparsed_input))
 }
 
-fn parse_tree_entry(input: &[u8]) -> Result<(&[u8], String)> {
+fn parse_tree_entry<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
     let mut total_skip_counter = 0;
     let mut output = vec![];
     let mut skip_sha_counter = 41;
@@ -333,11 +338,12 @@ fn parse_tree_entry(input: &[u8]) -> Result<(&[u8], String)> {
         output.push(*b);
     }
     if output.len() == 0 {
-        return Err(anyhow!("No tree object name to parse"));
+        return Err(ParseError::NoContent);
     }
     let unparsed_input = &input[total_skip_counter..];
-    let tree_object_name = String::from_utf8(output)?;
-    Ok((unparsed_input, tree_object_name))
+    let tree_object_name =
+        String::from_utf8(output).context("Decoding tree object name as utf8")?;
+    Ok((tree_object_name, unparsed_input))
 }
 
 enum Mode {
