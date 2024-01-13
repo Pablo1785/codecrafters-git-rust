@@ -581,6 +581,7 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
         .bytes()
         .await
         .context("Getting negotiation response bytes")?;
+    assert!(res_bytes.len() > 0);
     let res_bytes: Vec<_> = res_bytes.into_iter().skip(8).collect(); // Skip "NAK" pkt line
     let (parsed_pack_file, _unparsed_input) =
         parse_pack_file(&res_bytes).context("Parsing PACK file response")?;
