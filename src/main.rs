@@ -574,6 +574,9 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
         .send()
         .await
         .context("First negotiation request")?;
+    let res = res
+        .error_for_status()
+        .expect("Should receive 200 negotiation response");
     let res_bytes = res
         .bytes()
         .await
