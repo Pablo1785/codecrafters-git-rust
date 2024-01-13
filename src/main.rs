@@ -293,13 +293,14 @@ fn hash_file(file_path: &str) -> Result<()> {
 
 fn ls_tree(tree_hash: &str) -> Result<()> {
     let ObjectData { content, .. } = get_decoded_object_file_content(tree_hash)?;
-    println!(
-        "{}",
-        String::from_utf8(content.clone()).expect("Should be valid utf8")
-    );
-    let (tree_object_names, _unparsed_input) = parse_all_tree_entries(&content)
+    let (tree_object_names, unparsed_input) = parse_all_tree_entries(&content)
         .context("Parsing decoded object file content as tree entries")?;
-
+    if unparsed_input.len() > 0 {
+        return Err(anyhow!(
+            "Could not parse the entire tree object. Left to parse: {:#?}",
+            unparsed_input
+        ));
+    }
     for name in tree_object_names {
         println!("{name}");
     }
@@ -309,9 +310,17 @@ fn ls_tree(tree_hash: &str) -> Result<()> {
 fn parse_all_tree_entries<'a>(input: &'a [u8]) -> ParseResult<'a, Vec<String>> {
     let mut unparsed_input = input;
     let mut output = vec![];
-    while let Ok((parsed_entry, i)) = parse_tree_entry(unparsed_input) {
-        unparsed_input = i;
-        output.push(parsed_entry);
+    loop {
+        match parse_tree_entry(unparsed_input) {
+            Ok((parsed_entry, i)) => {
+                unparsed_input = i;
+                output.push(parsed_entry);
+            }
+            Err(ParseError::NoContent) => break,
+            Err(ParseError::Actual(err)) => {
+                return Err(err.context("Parsing all tree entries").into())
+            }
+        }
     }
     Ok((output, unparsed_input))
 }
