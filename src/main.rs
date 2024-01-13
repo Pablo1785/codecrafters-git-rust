@@ -336,18 +336,13 @@ fn parse_tree_entry<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
     if name_bytes.len() == 0 {
         return Err(ParseError::NoContent);
     }
-    let to_skip = input
-        .iter()
-        .take_while(|&&b| b != b' ')
-        .take(1)
-        .take_while(|&&b| b != b'\0')
-        .count();
+    let to_skip = input.iter().take_while(|&&b| b != b'\0').count();
     println!("Name bytes len: {}", name_bytes.len());
     println!(
         "Mode + space + name + nullbyte length in bytes: {}",
         to_skip
     );
-    let to_skip = to_skip + 20 + 1 + 1;
+    let to_skip = to_skip + 20 + 1;
     // while let Some(b) = iter.next() {
     //     total_skip_counter += 1;
     //     if b == &b' ' {
