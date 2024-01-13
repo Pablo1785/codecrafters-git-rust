@@ -567,7 +567,7 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
         .context("First negotiation request")?;
     println!(
         "Negotiation response: {:#?}",
-        res.text().await.expect("Ther must be text in response")
+        res.text().await.expect("Theres must be text in response")
     );
     todo!()
 }
