@@ -335,9 +335,9 @@ fn parse_tree_entry<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
         .collect();
     let to_skip = input
         .iter()
-        .take_while(|b| b != &&b' ')
+        .take_while(|&&b| b != b' ')
         .take(1)
-        .take_while(|b| b != &&b'\0')
+        .take_while(|&&b| b != b'\0')
         .take(1)
         .count();
 
