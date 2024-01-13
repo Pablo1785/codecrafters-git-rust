@@ -307,6 +307,11 @@ fn parse_all_tree_entries<'a>(input: &'a [u8]) -> ParseResult<'a, Vec<String>> {
     loop {
         match parse_tree_entry(unparsed_input) {
             Ok((parsed_entry, i)) => {
+                println!(
+                    "Parsed successfully: {}; Remaining unparsed bytes: {}",
+                    parsed_entry.clone(),
+                    i.len()
+                );
                 unparsed_input = i;
                 output.push(parsed_entry);
             }
@@ -356,10 +361,6 @@ fn parse_tree_entry<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
     //     return Err(ParseError::NoContent);
     // }
     if input.len() <= to_skip {
-        println!(
-            "Unparsed input: {:#?}",
-            String::from_utf8(input.to_vec()).expect("Should be valid utf8")
-        );
         return Err(ParseError::NoContent);
     }
     let unparsed_input = &input[to_skip..];
