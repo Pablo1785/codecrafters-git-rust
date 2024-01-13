@@ -340,7 +340,7 @@ fn parse_tree_entry<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
         .take_while(|&&b| b != b'\0')
         .take(1)
         .count();
-
+    println!("Name bytes len: {}", name_bytes.len());
     println!(
         "Mode + space + name + nullbyte length in bytes: {}",
         to_skip
