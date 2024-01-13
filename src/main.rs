@@ -467,6 +467,7 @@ fn write_subtree(dir_path: impl AsRef<Path>) -> Result<(String, ObjectData)> {
             hash: object.hash_bytes(),
         });
     }
+    tree_entries.dedup_by(|obj1, obj2| obj1.name == obj2.name); // TODO: Figure out why duplicates could happen here
     let content = tree_entries
         .into_iter()
         .map(|e| e.format_bytes())
