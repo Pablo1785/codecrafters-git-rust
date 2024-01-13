@@ -345,7 +345,7 @@ fn parse_tree_entry<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
     }
     let unparsed_input = &input[total_skip_counter..];
     let tree_object_name =
-        String::from_utf8(output).context(anyhow!("Decoding tree object name as utf8."))?;
+        String::from_utf8(output).context(anyhow!("Decoding tree object name as utf8"))?;
     Ok((tree_object_name, unparsed_input))
 }
 
