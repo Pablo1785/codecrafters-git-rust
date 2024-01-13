@@ -307,7 +307,6 @@ fn parse_all_tree_entries<'a>(input: &'a [u8]) -> ParseResult<'a, Vec<String>> {
     loop {
         match parse_tree_entry(unparsed_input) {
             Ok((parsed_entry, i)) => {
-                println!("Successfully parsed entry: {}", parsed_entry.clone());
                 unparsed_input = i;
                 output.push(parsed_entry);
             }
@@ -345,8 +344,8 @@ fn parse_tree_entry<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
         return Err(ParseError::NoContent);
     }
     let unparsed_input = &input[total_skip_counter..];
-    let tree_object_name = String::from_utf8(output.clone())
-        .context(anyhow!("Decoding tree object name as utf8: {:#?}", output))?;
+    let tree_object_name =
+        String::from_utf8(output).context(anyhow!("Decoding tree object name as utf8"))?;
     Ok((tree_object_name, unparsed_input))
 }
 
