@@ -804,6 +804,9 @@ fn parse_pack_file<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
             bit_shift += 7;
         }
         println!("Size of expanded {}th object: {}", i, size);
+        if let ObjectType::RefDelta = object_type {
+            total_skip += 20;
+        }
         let mut buf = vec![];
         let mut z = ZlibDecoder::new(if total_skip < input.len() {
             &input[total_skip..]
