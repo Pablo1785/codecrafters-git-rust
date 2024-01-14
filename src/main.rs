@@ -787,6 +787,10 @@ fn parse_pack_file<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
         let object_type = ObjectType::try_from(object_type_size[0])
             .context("Parsing object type in PACK response")?;
         println!("Detected {}th object type: {:#?}", i, object_type);
+        println!(
+            "Bytes len of the object type/size header: {}",
+            object_type_size.len()
+        );
         let first_line: u64 = 0b1111 & object_type_size[0];
         let mut size: u64 = first_line; // TODO: Expand to arbitrary bit length
         let mut bit_shift = 4;
