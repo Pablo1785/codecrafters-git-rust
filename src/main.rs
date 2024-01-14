@@ -167,10 +167,14 @@ fn init() -> Result<()> {
     Ok(())
 }
 
+#[derive(Debug)]
 enum ObjectType {
     Tree,
     Blob,
     Commit,
+    Tag,
+    OfsDelta,
+    RefDelta,
 }
 
 impl ToString for ObjectType {
@@ -179,8 +183,29 @@ impl ToString for ObjectType {
             ObjectType::Tree => "tree",
             ObjectType::Blob => "blob",
             ObjectType::Commit => "commit",
+            ObjectType::Tag => "tag",
+            ObjectType::OfsDelta => "ofs-delta",
+            ObjectType::RefDelta => "ref-delta",
         }
         .to_string()
+    }
+}
+
+impl TryFrom<u64> for ObjectType {
+    type Error = anyhow::Error;
+
+    fn try_from(value: u64) -> std::prelude::v1::Result<Self, Self::Error> {
+        let b = (value & 0b01110000) >> 4;
+        let obj_type = match b {
+            0b001 => ObjectType::Commit,
+            0b010 => ObjectType::Tree,
+            0b011 => ObjectType::Blob,
+            0b100 => ObjectType::Tag,
+            0b110 => ObjectType::OfsDelta,
+            0b111 => ObjectType::RefDelta,
+            _other => bail!("Unrecognized object type bit string: {:0>8b}", b),
+        };
+        Ok(obj_type)
     }
 }
 
@@ -759,6 +784,9 @@ fn parse_pack_file<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
             .map(|&b| b as u64)
             .collect(); // Each type/size byte starts with a '1', last byte starts with a '0' so take one extra
         total_skip += object_type_size.len();
+        let object_type = ObjectType::try_from(object_type_size[0])
+            .context("Parsing object type in PACK response")?;
+        println!("Detected {}th object type: {:#?}", i, object_type);
         let first_line: u64 = 0b1111 & object_type_size[0];
         let mut size: u64 = first_line; // TODO: Expand to arbitrary bit length
         let mut bit_shift = 4;
