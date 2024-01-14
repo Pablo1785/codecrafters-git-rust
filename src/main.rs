@@ -624,7 +624,7 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
     println!("Len after NAK skip: {}", res_bytes.len());
     let bitstring: String = res_bytes
         .iter()
-        .skip(4)
+        .skip(12)
         .map(|b| format!("{:0>8b};", b))
         .collect();
     println!(
