@@ -719,7 +719,7 @@ fn parse_bytes<'a, 'b>(input: &'a [u8], value: &'b [u8]) -> ParseResult<'a, Stri
 fn parse_pack_file<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
     let pack = b"PACK";
     let mut iter = input.iter().enumerate();
-    let mut object_count = vec![0u8; 4];
+    let mut object_count = Vec::with_capacity(4);
     while let Some((idx, b)) = iter.next() {
         if idx < pack.len() {
             // PACK string tag
