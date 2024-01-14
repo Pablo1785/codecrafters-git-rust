@@ -616,7 +616,7 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
     let bitstring: String = res_bytes
         .iter()
         .skip(13)
-        .map(|b| format!("{b:b}"))
+        .map(|b| format!("{b:b};"))
         .collect();
     println!(
         "Raw bitstring: {}",
