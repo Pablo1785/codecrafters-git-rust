@@ -312,7 +312,15 @@ fn parse_all_tree_entries<'a>(input: &'a [u8]) -> ParseResult<'a, Vec<String>> {
                 output.push(parsed_entry);
             }
             Err(ParseError::NoContent { unparsed_input: i }) => {
-                unparsed_input = &unparsed_input[unparsed_input.len() - 1 - i.len()..];
+                let maybe_start_idx = unparsed_input
+                    .len()
+                    .checked_sub(1)
+                    .and_then(|v| v.checked_sub(i.len()));
+                unparsed_input = if let Some(start_idx) = maybe_start_idx {
+                    &unparsed_input[start_idx..]
+                } else {
+                    unparsed_input
+                };
                 break;
             }
             Err(ParseError::Actual(err)) => {
