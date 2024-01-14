@@ -748,6 +748,7 @@ fn parse_pack_file<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
             .try_into()
             .map_err(|_| anyhow!("There must be 4b object count in the header"))?,
     );
+    println!("Object count: {}", object_count);
     let mut total_skip = 12; // Ignore header
     for i in 0..object_count {
         let object_type_size: Vec<_> = input
