@@ -612,6 +612,10 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
         .await
         .context("Getting negotiation response bytes")?;
     assert!(res_bytes.len() > 0);
+    println!(
+        "{}",
+        String::from_utf8(res_bytes.to_vec()).expect("Should be valid utf8")
+    );
     let res_bytes: Vec<_> = res_bytes.into_iter().skip(8).collect(); // Skip "NAK" pkt line
     let bitstring: String = res_bytes
         .iter()
