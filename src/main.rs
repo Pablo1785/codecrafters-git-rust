@@ -295,6 +295,7 @@ fn ls_tree(tree_hash: &str) -> Result<()> {
     println!("Is first byte null: {}", content[0] == b'\0');
     let (tree_object_names, _unparsed_input) = parse_all_tree_entries(&content)
         .context("Parsing decoded object file content as tree entries")?;
+    println!("Tree object names: {:#?}", tree_object_names.clone());
     for name in tree_object_names {
         println!("{name}");
     }
@@ -315,7 +316,13 @@ fn parse_all_tree_entries<'a>(input: &'a [u8]) -> ParseResult<'a, Vec<String>> {
                 unparsed_input = i;
                 output.push(parsed_entry);
             }
-            Err(ParseError::NoContent) => break,
+            Err(ParseError::NoContent { unparsed_input }) => {
+                println!(
+                    "No more tree entries to parse. Unparsed len: {}",
+                    unparsed_input.len()
+                );
+                break;
+            }
             Err(ParseError::Actual(err)) => {
                 return Err(err.context("Parsing all tree entries").into())
             }
@@ -333,7 +340,9 @@ fn parse_tree_entry<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
         .cloned()
         .collect();
     if name_bytes.len() == 0 {
-        return Err(ParseError::NoContent);
+        return Err(ParseError::NoContent {
+            unparsed_input: input.to_vec(),
+        });
     }
     let to_skip = input.iter().take_while(|&&b| b != b'\0').count();
     println!("Name bytes len: {}", name_bytes.len());
@@ -362,7 +371,9 @@ fn parse_tree_entry<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
     //     return Err(ParseError::NoContent);
     // }
     if input.len() <= to_skip {
-        return Err(ParseError::NoContent);
+        return Err(ParseError::NoContent {
+            unparsed_input: input.to_vec(),
+        });
     }
     let unparsed_input = &input[to_skip..];
     let tree_object_name =
@@ -513,30 +524,27 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
         .error_for_status()
         .context("Fetching refs MUST return 200, but didn't")?;
     let smart_reply_bytes = res.bytes().await.context("Reading 'info/refs' response")?;
-    let mut smart_reply_input = smart_reply_bytes.chunk();
-    let mut lines: Vec<String> = vec![];
+    let smart_reply_input = smart_reply_bytes.chunk();
     // Parse initial line
-    match parse_pkt_line(&smart_reply_input) {
-        Ok((content, rest)) => {
-            lines.push(content);
-            smart_reply_input = rest;
-        }
-        Err(ParseError::NoContent) => {
-            return Err(ParseError::NoContent)
+    let (mut lines, smart_reply_input) = match parse_pkt_line(smart_reply_input) {
+        Ok((content, rest)) => (vec![content], rest),
+        Err(ParseError::NoContent { unparsed_input }) => {
+            return Err(ParseError::NoContent { unparsed_input })
                 .context("Git clone parsing first line of smart reply.")
         }
         Err(ParseError::Actual(err)) => {
             return Err(err.context("Git clone parsing initial smart reply"))
         }
-    }
-    let (_, mut smart_reply_input) = parse_bytes(&smart_reply_input, b"0000")?;
+    };
+    let (_, mut smart_reply_input) = parse_bytes(&smart_reply_input, b"0000")
+        .context("Parsing null byte between header and content in ref discovery response")?;
     loop {
         match parse_pkt_line(&smart_reply_input) {
             Ok((content, rest)) => {
                 lines.push(content);
                 smart_reply_input = rest;
             }
-            Err(ParseError::NoContent) => break,
+            Err(ParseError::NoContent { .. }) => break,
             Err(ParseError::Actual(err)) => {
                 return Err(err.context("Git clone parsing initial smart reply"))
             }
@@ -615,20 +623,22 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
 }
 
 #[derive(Debug, Error)]
-enum ParseError {
+enum ParseError<I> {
     #[error(transparent)]
     Actual(#[from] anyhow::Error),
     #[error("No more content to parse")]
-    NoContent,
+    NoContent { unparsed_input: I },
 }
 
-type ParseResult<'a, T> = core::result::Result<(T, &'a [u8]), ParseError>;
+type ParseResult<'a, T> = core::result::Result<(T, &'a [u8]), ParseError<Vec<u8>>>;
 
 /// Parse one pkt line
 fn parse_pkt_line<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
     let content_len_header_size = std::mem::size_of::<u32>();
     if input.len() < content_len_header_size {
-        return Err(ParseError::NoContent);
+        return Err(ParseError::NoContent {
+            unparsed_input: input.to_vec(),
+        });
     }
     let (content_len_bytes, input) = input.split_at(content_len_header_size);
 
@@ -651,7 +661,9 @@ fn parse_pkt_line<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
     .try_into()
     .context("Converting u64 to usize for pkt-line content length")?;
     if content_len == 0 {
-        return Err(ParseError::NoContent);
+        return Err(ParseError::NoContent {
+            unparsed_input: input.to_vec(),
+        });
     }
 
     let actual_pkt_line_len = input
@@ -674,7 +686,9 @@ fn parse_pkt_line<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
 
 fn parse_bytes<'a>(input: &'a [u8], value: &[u8]) -> ParseResult<'a, String> {
     if value.len() > input.len() {
-        return Err(ParseError::NoContent);
+        return Err(ParseError::NoContent {
+            unparsed_input: input.to_vec(),
+        });
     }
     let parsed_len = input
         .iter()
