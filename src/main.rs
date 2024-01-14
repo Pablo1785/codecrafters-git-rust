@@ -624,7 +624,7 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
     println!("Len after NAK skip: {}", res_bytes.len());
     let bitstring: String = res_bytes
         .iter()
-        .skip(5)
+        .skip(4)
         .map(|b| format!("{:0>8b};", b))
         .collect();
     println!(
@@ -748,7 +748,7 @@ fn parse_pack_file<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
             .try_into()
             .map_err(|_| anyhow!("There must be 4b object count in the header"))?,
     );
-    let mut total_skip = 13; // Ignore header and one null byte
+    let mut total_skip = 12; // Ignore header
     for i in 0..object_count {
         let object_type_size: Vec<_> = input
             .iter()
