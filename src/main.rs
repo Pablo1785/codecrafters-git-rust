@@ -294,11 +294,8 @@ fn hash_file(file_path: &str) -> Result<()> {
 
 fn ls_tree(tree_hash: &str) -> Result<()> {
     let ObjectData { content, .. } = get_decoded_object_file_content(tree_hash)?;
-    println!("Total object content len in bytes: {}", content.len());
-    println!("Is first byte null: {}", content[0] == b'\0');
     let (tree_object_names, _unparsed_input) = parse_all_tree_entries(&content)
         .context("Parsing decoded object file content as tree entries")?;
-    println!("Tree object names: {:#?}", tree_object_names.clone());
     for name in tree_object_names {
         println!("{name}");
     }
@@ -311,19 +308,11 @@ fn parse_all_tree_entries<'a>(input: &'a [u8]) -> ParseResult<'a, Vec<String>> {
     loop {
         match parse_tree_entry(unparsed_input) {
             Ok((parsed_entry, i)) => {
-                println!(
-                    "Parsed successfully: {}; Remaining unparsed bytes: {}",
-                    parsed_entry.clone(),
-                    i.len()
-                );
                 unparsed_input = i;
                 output.push(parsed_entry);
             }
-            Err(ParseError::NoContent { unparsed_input }) => {
-                println!(
-                    "No more tree entries to parse. Unparsed len: {}",
-                    unparsed_input.len()
-                );
+            Err(ParseError::NoContent { unparsed_input: i }) => {
+                unparsed_input = &unparsed_input[unparsed_input.len() - 1 - i.len()..];
                 break;
             }
             Err(ParseError::Actual(err)) => {
@@ -348,11 +337,6 @@ fn parse_tree_entry<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
         });
     }
     let to_skip = input.iter().take_while(|&&b| b != b'\0').count();
-    println!("Name bytes len: {}", name_bytes.len());
-    println!(
-        "Mode + space + name + nullbyte length in bytes: {}",
-        to_skip
-    );
     let to_skip = to_skip + 20 + 1;
     // while let Some(b) = iter.next() {
     //     total_skip_counter += 1;
@@ -434,7 +418,6 @@ fn write_subtree(dir_path: impl AsRef<Path>) -> Result<(String, ObjectData)> {
     let entries = std::fs::read_dir(dir_path)?
         .collect::<Result<Vec<_>, _>>()
         .context("Could not access one of the entries")?;
-    println!("Dir entries: {:#?}", entries);
     let mut tree_entries = vec![];
     let metadatas = entries
         .iter()
