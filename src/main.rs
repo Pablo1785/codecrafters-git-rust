@@ -1,3 +1,4 @@
+use std::borrow::Borrow;
 #[allow(unused_imports)]
 use std::env;
 #[allow(unused_imports)]
@@ -9,7 +10,9 @@ use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::str::FromStr;
+use std::sync::Arc;
 
 use anyhow::Context;
 use anyhow::Result;
@@ -529,24 +532,26 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
     let (mut lines, smart_reply_input) = match parse_pkt_line(smart_reply_input) {
         Ok((content, rest)) => (vec![content], rest),
         Err(ParseError::NoContent { unparsed_input }) => {
-            return Err(ParseError::NoContent { unparsed_input })
-                .context("Git clone parsing first line of smart reply.")
+            return Err(anyhow!(
+                "Git clone parsing first line of smart reply. Unparsed input len: {}",
+                unparsed_input.len()
+            ))
         }
-        Err(ParseError::Actual(err)) => {
-            return Err(err.context("Git clone parsing initial smart reply"))
+        Err(ParseError::Actual(_err)) => {
+            return Err(anyhow!("Git clone parsing initial smart reply")); // TODO: Use the actual err to maintain context info
         }
     };
     let (_, mut smart_reply_input) = parse_bytes(&smart_reply_input, b"0000")
         .context("Parsing null byte between header and content in ref discovery response")?;
     loop {
-        match parse_pkt_line(&smart_reply_input) {
+        match parse_pkt_line(smart_reply_input) {
             Ok((content, rest)) => {
                 lines.push(content);
                 smart_reply_input = rest;
             }
             Err(ParseError::NoContent { .. }) => break,
-            Err(ParseError::Actual(err)) => {
-                return Err(err.context("Git clone parsing initial smart reply"))
+            Err(ParseError::Actual(_err)) => {
+                return Err(anyhow!("Git clone parsing initial smart reply")); // TODO: Use err value to maintain context
             }
         }
     }
@@ -684,7 +689,7 @@ fn parse_pkt_line<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
     Ok((content, input))
 }
 
-fn parse_bytes<'a>(input: &'a [u8], value: &[u8]) -> ParseResult<'a, String> {
+fn parse_bytes<'a, 'b>(input: &'a [u8], value: &'b [u8]) -> ParseResult<'a, String> {
     if value.len() > input.len() {
         return Err(ParseError::NoContent {
             unparsed_input: input.to_vec(),
