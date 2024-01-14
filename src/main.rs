@@ -766,8 +766,17 @@ fn parse_pack_file<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
             size = size | ((size_byte & 0b1111111) << bit_shift);
             bit_shift += 7;
         }
-        println!("Size of {}th object: {}", i, size);
-        total_skip += size as usize;
+        println!("Size of expanded {}th object: {}", i, size);
+        let mut buf = vec![];
+        let mut z = ZlibDecoder::new(if total_skip < input.len() {
+            &input[total_skip..]
+        } else {
+            &input[0..0]
+        });
+        z.read_to_end(&mut buf)
+            .context("Decoding object data from PACK file")?;
+
+        total_skip += z.total_in() as usize;
     }
     todo!()
 }
