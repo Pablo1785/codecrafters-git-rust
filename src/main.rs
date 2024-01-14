@@ -417,6 +417,7 @@ fn write_subtree(dir_path: impl AsRef<Path>) -> Result<(String, ObjectData)> {
     let entries = std::fs::read_dir(dir_path)?
         .collect::<Result<Vec<_>, _>>()
         .context("Could not access one of the entries")?;
+    println!("Dir entries: {:#?}", entries);
     let mut tree_entries = vec![];
     let metadatas = entries
         .iter()
