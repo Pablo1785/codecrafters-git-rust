@@ -776,13 +776,18 @@ fn parse_pack_file<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
     println!("Object count: {}", object_count);
     let mut total_skip = 12; // Ignore header
     for i in 0..object_count {
-        let object_type_size: Vec<_> = input
+        let object_type_size_len = input
             .iter()
             .skip(total_skip)
             .take_while(|&&b| (0b10000000 & b) > 0)
-            .take(1)
+            .count()
+            + 1; // Each type/size byte starts with a '1', last byte starts with a '0' so take one extra
+        let object_type_size: Vec<_> = input
+            .iter()
+            .skip(total_skip)
+            .take(object_type_size_len)
             .map(|&b| b as u64)
-            .collect(); // Each type/size byte starts with a '1', last byte starts with a '0' so take one extra
+            .collect();
         total_skip += object_type_size.len();
         let object_type = ObjectType::try_from(object_type_size[0])
             .context("Parsing object type in PACK response")?;
