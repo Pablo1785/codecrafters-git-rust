@@ -373,12 +373,15 @@ fn parse_tree_entry<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
     // if output.len() == 0 {
     //     return Err(ParseError::NoContent);
     // }
-    if input.len() <= to_skip {
+    let unparsed_input = if input.len() == 0 {
         return Err(ParseError::NoContent {
             unparsed_input: input.to_vec(),
         });
-    }
-    let unparsed_input = &input[to_skip..];
+    } else if input.len() <= to_skip {
+        &input[0..0]
+    } else {
+        &input[to_skip..]
+    };
     let tree_object_name =
         String::from_utf8(name_bytes).context(anyhow!("Decoding tree object name as utf8"))?;
     Ok((tree_object_name, unparsed_input))
