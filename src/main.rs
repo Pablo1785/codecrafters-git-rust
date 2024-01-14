@@ -18,6 +18,7 @@ use anyhow::Context;
 use anyhow::Result;
 
 use anyhow::anyhow;
+use anyhow::bail;
 use bytes::Buf;
 use clap::builder::TypedValueParser;
 use clap::Parser;
@@ -716,7 +717,32 @@ fn parse_bytes<'a, 'b>(input: &'a [u8], value: &'b [u8]) -> ParseResult<'a, Stri
 }
 
 fn parse_pack_file<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
-    let object_count: Vec<_> = input.iter().skip(8).take(4).cloned().collect(); // Ignore "PACK" and version number, 4 bytes each
+    let pack = b"PACK";
+    let mut iter = input.iter().enumerate();
+    let mut object_count = vec![0u8; 4];
+    while let Some((idx, b)) = iter.next() {
+        if idx < pack.len() {
+            // PACK string tag
+            if &pack[idx] == b {
+                continue;
+            } else {
+                return Err(anyhow!(
+                    "Invalid PACK header: there was no PACK string tag in the header"
+                )
+                .into());
+            }
+        } else if idx < 8 {
+            // Version number
+            continue;
+        } else if idx < 12 {
+            object_count.push(*b);
+        } else {
+            // Finished
+            break;
+        }
+    }
+    drop(iter); // iter is not needed anymore
+    let object_count = object_count; // Ignore "PACK" and version number, 4 bytes each
     let object_count: u32 = u32::from_be_bytes(
         object_count
             .try_into()
