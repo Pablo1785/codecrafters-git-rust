@@ -613,7 +613,11 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
         .context("Getting negotiation response bytes")?;
     assert!(res_bytes.len() > 0);
     let res_bytes: Vec<_> = res_bytes.into_iter().skip(8).collect(); // Skip "NAK" pkt line
-    let bitstring: String = res_bytes.iter().skip(8).map(|b| format!("{b:b}")).collect();
+    let bitstring: String = res_bytes
+        .iter()
+        .skip(13)
+        .map(|b| format!("{b:b}"))
+        .collect();
     println!(
         "Raw bitstring: {}",
         bitstring.chars().take(200).collect::<String>()
