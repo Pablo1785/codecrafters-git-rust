@@ -176,7 +176,10 @@ pub fn save_objects_as_files(
             .into_iter()
             .map(|(digest, commit)| {
                 parse_commit(&commit.content)
-                    .map(|hashes| (commit, hashes))
+                    .map(|hashes| {
+                        println!("Tree hash: {}", hashes.1);
+                        (commit, hashes)
+                    })
                     .context(anyhow!("Parsing commit {} into history", digest))
             })
             .collect::<Result<Vec<(_, _)>, _>>()?;
@@ -186,7 +189,6 @@ pub fn save_objects_as_files(
     commit_history
         .iter()
         .map(|(_obj, (_parent_hashes, tree_hash))| {
-            println!("Tree hash: {}", tree_hash);
             trees
                 .get(tree_hash)
                 .ok_or(anyhow!("Could not find tree with hash {}", tree_hash))
