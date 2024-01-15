@@ -162,12 +162,13 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
         .into_iter()
         .enumerate()
         .map(|(idx, object)| {
-            println!("Object type: {}", object.r#type.to_string());
-
             object
                 .save_as_git_object_file()
                 .context(anyhow!("Hashing {}th object", idx))
-                .map(|digest| (digest, object))
+                .map(|digest| {
+                    println!("Object type: {} {}", object.r#type.to_string(), digest);
+                    (digest, object)
+                })
         })
         .collect::<Result<HashMap<_, _>, _>>()
         .and_then(|object_map| {
