@@ -12,6 +12,7 @@ use anyhow::Result;
 
 use anyhow::anyhow;
 
+use anyhow::bail;
 use bytes::Buf;
 use clap::Parser;
 use cli::run_command;
@@ -175,7 +176,9 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
         .bytes()
         .await
         .context("Getting negotiation response bytes")?;
-    assert!(res_bytes.len() > 0);
+    if res_bytes.len() == 0 {
+        bail!("Received an empty negotiation response")
+    }
     let nak = b"0008NAK\n";
     let res_bytes: Vec<_> = res_bytes
         .into_iter()
@@ -183,17 +186,13 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
         .skip_while(|(b, nak_b)| &b == nak_b)
         .map(|(b, _)| b)
         .collect(); // Skip "NAK" pkt line
-    let bitstring: String = res_bytes
-        .iter()
-        .skip(12)
-        .map(|b| format!("{:0>8b};", b))
-        .collect();
     let (objects, _unparsed_input) =
         parse_pack_file(&res_bytes).context("Parsing PACK file response")?;
 
     let curr_dir = std::env::current_dir().context("Saving initial directory path")?;
-    std::env::set_current_dir(target_dir_path)
-        .context("Changing current directory to the clone target directory")?;
+    std::fs::create_dir_all(&target_dir_path).context("Creating clone target directory")?;
+    let maybe_cd = std::env::set_current_dir(&target_dir_path)
+        .context("Changing current directory to the clone target directory");
     let maybe_init = init().context("Initializing new repository to clone into");
     let maybe_objects = objects
         .into_iter()
@@ -204,8 +203,9 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
                 .context(anyhow!("Hashing {}th object", idx))
         })
         .collect::<Result<Vec<_>, _>>();
-    maybe_init.and(maybe_objects).or_else(|err| {
+    maybe_cd.and(maybe_init).and(maybe_objects).or_else(|err| {
         std::env::set_current_dir(curr_dir).expect("Changing back to pre-clone directory must succeed, because changing initial directory succeeded");
+        std::fs::remove_dir_all(target_dir_path).expect("Deleting clone target directory must succeed, because creating it succeeded");
         Err(err)
     })?;
     Ok(())
