@@ -171,7 +171,8 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
         })
         .collect::<Result<HashMap<_, _>, _>>()
         .and_then(|object_map| {
-            save_objects_as_files(object_map).context("Saving git objects as files")
+            save_objects_as_files(object_map, &target_dir_path)
+                .context("Saving git objects as files")
         });
     maybe_cd.and(maybe_init).and(maybe_objects).or_else(|err| {
         std::env::set_current_dir(curr_dir).expect("Changing back to pre-clone directory must succeed, because changing initial directory succeeded");

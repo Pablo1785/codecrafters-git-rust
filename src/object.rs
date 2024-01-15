@@ -9,6 +9,7 @@ use anyhow::{anyhow, bail};
 use flate2::{read::ZlibDecoder, write::ZlibEncoder, Compression};
 use sha1::{Digest, Sha1};
 
+use crate::tree::parse_all_tree_entries;
 use crate::ParseResult;
 
 #[derive(Debug)]
@@ -154,7 +155,10 @@ impl ObjectDataRaw {
     }
 }
 
-pub fn save_objects_as_files(objects: HashMap<String, ObjectDataRaw>) -> Result<()> {
+pub fn save_objects_as_files(
+    objects: HashMap<String, ObjectDataRaw>,
+    repo_root: impl AsRef<Path>,
+) -> Result<()> {
     let (commits, trees, blobs) = {
         let (mut commits, mut trees, mut blobs) = (HashMap::new(), HashMap::new(), HashMap::new());
         for (digest, object) in objects.into_iter() {
@@ -167,14 +171,105 @@ pub fn save_objects_as_files(objects: HashMap<String, ObjectDataRaw>) -> Result<
         }
         (commits, trees, blobs)
     };
-    let mut commit_history: Vec<ObjectDataRaw> = Vec::with_capacity(commits.len());
-    commits
+    let commit_history = {
+        let mut commit_history = commits
+            .into_iter()
+            .map(|(digest, commit)| {
+                parse_commit(&commit.content)
+                    .map(|hashes| (commit, hashes))
+                    .context(anyhow!("Parsing commit {} into history", digest))
+            })
+            .collect::<Result<Vec<(_, _)>, _>>()?;
+        commit_history.sort_by_key(|(_obj, (parent_hashes, _tree_hash))| parent_hashes.len());
+        commit_history
+    };
+    commit_history
         .iter()
-        .map(|(_, commit)| parse_commit(&commit.content).map(|(parent_hashes, tree_hashes)| {}));
-    todo!()
+        .map(|(_obj, (_parent_hashes, tree_hash))| {
+            trees
+                .get(tree_hash)
+                .ok_or(anyhow!("Could not find tree with hash {}", tree_hash))
+                .map(|tree_obj| {
+                    save_tree_object_as_files(tree_hash, tree_obj, &repo_root, &blobs, &trees)
+                        .context(anyhow!(
+                            "Saving commit with tree hash {} as files",
+                            tree_hash
+                        ))
+                })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(())
 }
 
 /// Attempts to parse raw byte content of a commit object. Returns this commit's tree hash and a list of this commit's parent hashes
-fn parse_commit<'a>(input: &'a [u8]) -> ParseResult<'a, (Vec<Vec<u8>>, Vec<u8>)> {
-    todo!()
+fn parse_commit(input: &[u8]) -> Result<(Vec<String>, String)> {
+    let tree_hash = input
+        .iter()
+        .skip_while(|b| b != &&b'\0')
+        .skip(1)
+        .skip_while(|b| b != &&b' ')
+        .skip(1)
+        .take(20)
+        .cloned()
+        .collect::<Vec<_>>();
+    let tree_hash = hex::encode(tree_hash);
+    let split_idx = input.iter().take_while(|b| b != &&b' ').count();
+    let split_idx = split_idx + 1 + 20 + 1;
+    let (_, mut input) = input.split_at(split_idx);
+    let mut parent_hashes = vec![];
+    while input.starts_with(b"parent ") {
+        parent_hashes.push(hex::encode(&input[..20]));
+        input = &input[20..];
+    }
+    Ok((parent_hashes, tree_hash))
+}
+
+fn save_tree_object_as_files(
+    tree_hash: &String,
+    tree_obj: &ObjectDataRaw,
+    root_path: impl AsRef<Path>,
+    blobs: &HashMap<String, ObjectDataRaw>,
+    trees: &HashMap<String, ObjectDataRaw>,
+) -> Result<()> {
+    parse_all_tree_entries(&tree_obj.content).map(|(tree_entries, _unparsed_input)| {
+        tree_entries
+            .iter()
+            .map(|tree_entry| {
+                let curr_path = root_path.as_ref().join(&tree_entry.name);
+                let curr_digest = hex::encode(&tree_entry.hash);
+                match tree_entry.mode {
+                    crate::tree::Mode::NormalFile => {
+                        let maybe_obj = blobs
+                            .get(&curr_digest)
+                            .ok_or(anyhow!("Could not find blob with hash {}", curr_digest));
+                        maybe_obj.and_then(|normal_file_obj| {
+                            std::fs::write(curr_path, &normal_file_obj.content).context(anyhow!(
+                                "Saving blob file {} belonging to tree {}",
+                                curr_digest,
+                                tree_hash
+                            ))
+                        })
+                    }
+                    crate::tree::Mode::Tree => {
+                        let maybe_tree_obj = trees
+                            .get(&curr_digest)
+                            .ok_or(anyhow!("Could not find tree with hash {}", curr_digest));
+                        maybe_tree_obj.and_then(|tree_obj| {
+                            save_tree_object_as_files(
+                                &curr_digest,
+                                tree_obj,
+                                curr_path,
+                                blobs,
+                                trees,
+                            )
+                        })
+                    }
+                    crate::tree::Mode::Submodule
+                    | crate::tree::Mode::Executable
+                    | crate::tree::Mode::SymbolicLink => todo!(),
+                }
+            })
+            .collect::<Result<Vec<()>>>()
+    })??;
+    Ok(())
 }
