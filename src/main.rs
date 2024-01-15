@@ -4,8 +4,6 @@ use std::env;
 use std::fs;
 
 use std::io::Read;
-use std::io::Write;
-use std::os::unix::fs::PermissionsExt;
 
 use std::path::PathBuf;
 
@@ -22,7 +20,6 @@ use cli::Cli;
 use flate2::read::ZlibDecoder;
 
 use reqwest::header::CONTENT_TYPE;
-use sha1::Digest;
 use thiserror::Error;
 
 use crate::command::init;
@@ -226,14 +223,14 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
 }
 
 #[derive(Debug, Error)]
-pub(crate) enum ParseError<I> {
+pub enum ParseError<I> {
     #[error(transparent)]
     Actual(#[from] anyhow::Error),
     #[error("No more content to parse")]
     NoContent { unparsed_input: I },
 }
 
-pub(crate) type ParseResult<'a, T> = core::result::Result<(T, &'a [u8]), ParseError<Vec<u8>>>;
+pub type ParseResult<'a, T> = core::result::Result<(T, &'a [u8]), ParseError<Vec<u8>>>;
 
 /// Parse one pkt line
 fn parse_pkt_line<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
