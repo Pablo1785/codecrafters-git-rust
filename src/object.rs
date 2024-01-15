@@ -221,7 +221,11 @@ fn parse_commit(input: &[u8]) -> Result<(Vec<String>, String)> {
         .collect::<Vec<_>>();
     let tree_hash = hex::encode(tree_hash);
     let split_idx = skip_header + skip_tree_header + 20;
-    let (_, mut input) = input.split_at(split_idx);
+    let mut input = if split_idx < input.len() {
+        input.split_at(split_idx).1
+    } else {
+        &input[0..0]
+    };
     let mut parent_hashes = vec![];
     while input.starts_with(b"parent ") {
         parent_hashes.push(hex::encode(&input[..20]));
