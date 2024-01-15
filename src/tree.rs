@@ -91,6 +91,11 @@ fn parse_tree_entry<'a>(input: &'a [u8]) -> ParseResult<'a, TreeEntry> {
         .take_while(|b| b != &&b' ')
         .cloned()
         .collect::<Vec<_>>();
+    if mode_bytes.len() == 0 {
+        return Err(ParseError::NoContent {
+            unparsed_input: input.to_vec(),
+        });
+    }
     let mode = Mode::try_from(mode_bytes).context("Parsing tree entry mode")?;
     let name_bytes: Vec<_> = input
         .iter()
