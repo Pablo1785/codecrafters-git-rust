@@ -213,7 +213,7 @@ fn parse_commit(input: &[u8]) -> Result<(Vec<String>, String)> {
         .take(20)
         .cloned()
         .collect::<Vec<_>>();
-    let tree_hash = hex::encode(tree_hash);
+    let tree_hash = String::from_utf8(tree_hash).context("Parsing tree hash as utf8")?;
     let split_idx = skip_tree_header + 20;
     let mut input = if split_idx < input.len() {
         input.split_at(split_idx).1
