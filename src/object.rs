@@ -186,6 +186,7 @@ pub fn save_objects_as_files(
     commit_history
         .iter()
         .map(|(_obj, (_parent_hashes, tree_hash))| {
+            println!("Tree hash: {}", tree_hash);
             trees
                 .get(tree_hash)
                 .ok_or(anyhow!("Could not find tree with hash {}", tree_hash))
