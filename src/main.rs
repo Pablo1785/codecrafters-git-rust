@@ -117,7 +117,6 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
             }
         }
     }
-    println!("Parsed lines: {:#?}", lines);
     let mut head_iter = lines[1].split('\0');
     let head_ref = head_iter
         .next()
@@ -140,7 +139,6 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
         .skip(4)
         .collect::<String>();
     let want_cap_list = format!("{}{}", want_cap_list_len, want_cap_list);
-    println!("Want cap list: {}", want_cap_list);
     let want_head_ref = format!("want {}\n", head_ref_id);
     let want_head_ref_len: u32 = want_head_ref
         .len()
@@ -152,7 +150,6 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
         .skip(4)
         .collect::<String>();
     let want_head_ref = format!("{}{}", want_head_ref_len, want_head_ref);
-    println!("Want head ref: {}", want_head_ref);
     let want_list = format!("{}", want_head_ref);
     let undocumented_null_byte = "0000";
     let have_list = "";
@@ -160,7 +157,6 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
         "{}{}{}0009done\n",
         want_list, undocumented_null_byte, have_list
     );
-    println!("Compute request:\n{}", compute_request);
 
     let git_upload_pack_url = url
         .join("git-upload-pack")
@@ -181,27 +177,20 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
         .context("Getting negotiation response bytes")?;
     assert!(res_bytes.len() > 0);
     let nak = b"0008NAK\n";
-    println!("Len before NAK skip: {}", res_bytes.len());
     let res_bytes: Vec<_> = res_bytes
         .into_iter()
         .zip(nak.into_iter().chain(b"\0".into_iter().cycle()))
         .skip_while(|(b, nak_b)| &b == nak_b)
         .map(|(b, _)| b)
         .collect(); // Skip "NAK" pkt line
-    println!("Len after NAK skip: {}", res_bytes.len());
     let bitstring: String = res_bytes
         .iter()
         .skip(12)
         .map(|b| format!("{:0>8b};", b))
         .collect();
-    println!(
-        "Raw bitstring: {}",
-        bitstring.chars().take(200).collect::<String>()
-    );
     let (objects, _unparsed_input) =
         parse_pack_file(&res_bytes).context("Parsing PACK file response")?;
 
-    println!("Parsed PACK file response successfully.");
     let curr_dir = std::env::current_dir().context("Saving initial directory path")?;
     std::env::set_current_dir(target_dir_path)
         .context("Changing current directory to the clone target directory")?;
@@ -333,7 +322,6 @@ fn parse_pack_file<'a>(input: &'a [u8]) -> ParseResult<'a, Vec<ObjectData>> {
             .try_into()
             .map_err(|_| anyhow!("There must be 4b object count in the header"))?,
     );
-    println!("Object count: {}", object_count);
     let mut objects = Vec::with_capacity(object_count as usize);
     let mut total_skip = 12; // Ignore header
     for i in 0..object_count {
@@ -352,11 +340,6 @@ fn parse_pack_file<'a>(input: &'a [u8]) -> ParseResult<'a, Vec<ObjectData>> {
         total_skip += object_type_size.len();
         let object_type = ObjectType::try_from(object_type_size[0])
             .context("Parsing object type in PACK response")?;
-        println!("Detected {}th object type: {:#?}", i, object_type);
-        println!(
-            "Bytes len of the object type/size header: {}",
-            object_type_size.len()
-        );
         let first_line: u64 = 0b1111 & object_type_size[0];
         let mut size: u64 = first_line; // TODO: Expand to arbitrary bit length
         let mut bit_shift = 4;
@@ -364,7 +347,6 @@ fn parse_pack_file<'a>(input: &'a [u8]) -> ParseResult<'a, Vec<ObjectData>> {
             size = size | ((size_byte & 0b1111111) << bit_shift);
             bit_shift += 7;
         }
-        println!("Size of expanded {}th object: {}", i, size);
         if let ObjectType::RefDelta = object_type {
             total_skip += 20;
         }
