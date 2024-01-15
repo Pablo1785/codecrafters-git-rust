@@ -198,6 +198,7 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
         .into_iter()
         .enumerate()
         .map(|(idx, object)| {
+            println!("Object type: {}", object.r#type.to_string());
             object
                 .hash_file()
                 .context(anyhow!("Hashing {}th object", idx))
