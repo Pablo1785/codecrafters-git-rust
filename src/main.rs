@@ -1,34 +1,31 @@
-use std::convert::Infallible;
 #[allow(unused_imports)]
 use std::env;
 #[allow(unused_imports)]
 use std::fs;
-use std::fs::File;
-use std::io::BufReader;
+
 use std::io::Read;
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
+
 use std::path::PathBuf;
-use std::str::FromStr;
 
 use anyhow::Context;
 use anyhow::Result;
 
 use anyhow::anyhow;
-use anyhow::bail;
+
 use bytes::Buf;
 use clap::Parser;
 use cli::run_command;
 use cli::Cli;
-use cli::Commands;
+
 use flate2::read::ZlibDecoder;
-use flate2::write::ZlibEncoder;
-use flate2::Compression;
+
 use reqwest::header::CONTENT_TYPE;
-use sha1::{Digest, Sha1};
+use sha1::Digest;
 use thiserror::Error;
 
+use crate::command::init;
 use crate::object::ObjectData;
 use crate::object::ObjectType;
 
@@ -208,11 +205,23 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
         parse_pack_file(&res_bytes).context("Parsing PACK file response")?;
 
     println!("Parsed PACK file response successfully.");
-    for (idx, object) in objects.into_iter().enumerate() {
-        object
-            .hash_file()
-            .context(anyhow!("Hashing {}th object", idx))?;
-    }
+    let curr_dir = std::env::current_dir().context("Saving initial directory path")?;
+    std::env::set_current_dir(target_dir_path)
+        .context("Changing current directory to the clone target directory")?;
+    let maybe_init = init().context("Initializing new repository to clone into");
+    let maybe_objects = objects
+        .into_iter()
+        .enumerate()
+        .map(|(idx, object)| {
+            object
+                .hash_file()
+                .context(anyhow!("Hashing {}th object", idx))
+        })
+        .collect::<Result<Vec<_>, _>>();
+    maybe_init.and(maybe_objects).or_else(|err| {
+        std::env::set_current_dir(curr_dir).expect("Changing back to pre-clone directory must succeed, because changing initial directory succeeded");
+        Err(err)
+    })?;
     Ok(())
 }
 

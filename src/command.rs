@@ -9,10 +9,18 @@ use crate::{
 use anyhow::{anyhow, Context, Result};
 
 pub fn init() -> Result<()> {
-    fs::create_dir(".git")?;
-    fs::create_dir(".git/objects")?;
-    fs::create_dir(".git/refs")?;
-    fs::write(".git/HEAD", "ref: refs/heads/master\n")?;
+    fs::create_dir(".git").context("Initializing .git directory")?;
+    let maybe_objects = fs::create_dir(".git/objects");
+    let maybe_refs = fs::create_dir(".git/refs");
+    let maybe_head = fs::write(".git/HEAD", "ref: refs/heads/master\n");
+    maybe_objects
+        .and(maybe_refs)
+        .and(maybe_head)
+        .or_else(|err| {
+            fs::remove_dir(".git")
+                .expect("Cleaning up .git repository after 'init' error must succeed, because creating .git repository succeeded");
+            Err(err)
+        })?;
     Ok(())
 }
 
