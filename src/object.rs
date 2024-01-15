@@ -10,7 +10,6 @@ use flate2::{read::ZlibDecoder, write::ZlibEncoder, Compression};
 use sha1::{Digest, Sha1};
 
 use crate::tree::parse_all_tree_entries;
-use crate::{parse_bytes, ParseResult};
 
 #[derive(Debug)]
 pub enum ObjectType {
@@ -245,6 +244,7 @@ fn save_tree_object_as_files(
             .map(|tree_entry| {
                 let curr_path = root_path.as_ref().join(&tree_entry.name);
                 let curr_digest = hex::encode(&tree_entry.hash);
+                println!("Saving object: {}", curr_digest);
                 match tree_entry.mode {
                     crate::tree::Mode::NormalFile => {
                         let maybe_obj = blobs

@@ -86,7 +86,7 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
     let head_ref = head_iter
         .next()
         .ok_or(anyhow!("Second line must contain a null byte"))?;
-    let cap_list = head_iter.next().ok_or(anyhow!(
+    let _cap_list = head_iter.next().ok_or(anyhow!(
         "Second line must contain a list of capabilities that follow a null byte"
     ))?;
     let head_ref_id = head_ref
