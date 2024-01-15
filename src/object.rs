@@ -206,21 +206,15 @@ pub fn save_objects_as_files(
 
 /// Attempts to parse raw byte content of a commit object. Returns this commit's tree hash and a list of this commit's parent hashes
 fn parse_commit(input: &[u8]) -> Result<(Vec<String>, String)> {
-    let skip_header = input.iter().take_while(|b| b != &&b'\0').count() + 1;
-    let skip_tree_header = input
-        .iter()
-        .skip(skip_header)
-        .take_while(|b| b != &&b' ')
-        .count()
-        + 1;
+    let skip_tree_header = input.iter().take_while(|b| b != &&b' ').count() + 1;
     let tree_hash = input
         .iter()
-        .skip(skip_header + skip_tree_header)
+        .skip(skip_tree_header)
         .take(20)
         .cloned()
         .collect::<Vec<_>>();
     let tree_hash = hex::encode(tree_hash);
-    let split_idx = skip_header + skip_tree_header + 20;
+    let split_idx = skip_tree_header + 20;
     let mut input = if split_idx < input.len() {
         input.split_at(split_idx).1
     } else {
