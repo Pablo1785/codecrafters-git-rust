@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 #[allow(unused_imports)]
 use std::env;
 #[allow(unused_imports)]
@@ -20,11 +21,12 @@ use cli::Cli;
 
 use flate2::read::ZlibDecoder;
 
+use object::save_objects_as_files;
 use reqwest::header::CONTENT_TYPE;
 use thiserror::Error;
 
 use crate::command::init;
-use crate::object::ObjectData;
+use crate::object::ObjectDataRaw;
 use crate::object::ObjectType;
 
 mod cli;
@@ -37,44 +39,6 @@ async fn main() -> Result<()> {
     let cmd = Cli::parse();
     run_command(cmd.command).await?;
     Ok(())
-}
-
-enum Mode {
-    NormalFile,
-    Executable,
-    SymbolicLink,
-    Tree,
-    Submodule,
-}
-
-impl ToString for Mode {
-    fn to_string(&self) -> String {
-        match self {
-            Mode::NormalFile => "100644",
-            Mode::Executable => "100755",
-            Mode::SymbolicLink => "120000",
-            Mode::Tree => "40000",
-            Mode::Submodule => "160000",
-        }
-        .to_string()
-    }
-}
-
-struct TreeEntry {
-    mode: Mode,
-    name: String,
-    hash: Vec<u8>,
-}
-
-impl TreeEntry {
-    fn format_bytes(&self) -> Vec<u8> {
-        let mode_name = format!("{} {}\x00", self.mode.to_string(), self.name);
-        mode_name
-            .into_bytes()
-            .into_iter()
-            .chain(self.hash.clone().into_iter())
-            .collect()
-    }
 }
 
 async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
@@ -129,17 +93,17 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
         .split(' ')
         .next()
         .ok_or(anyhow!("Head ref must contain a space"))?;
-    let want_cap_list = format!("want {}\n", cap_list);
-    let want_cap_list_len: u32 = want_cap_list
-        .len()
-        .try_into()
-        .context("Converting cap list len to u32")?;
-    let want_cap_list_len = want_cap_list_len + 4; // Include the initial 4 bytes in the total length
-    let want_cap_list_len = hex::encode(want_cap_list_len.to_be_bytes())
-        .chars()
-        .skip(4)
-        .collect::<String>();
-    let want_cap_list = format!("{}{}", want_cap_list_len, want_cap_list);
+    // let want_cap_list = format!("want {}\n", cap_list);
+    // let want_cap_list_len: u32 = want_cap_list
+    //     .len()
+    //     .try_into()
+    //     .context("Converting cap list len to u32")?;
+    // let want_cap_list_len = want_cap_list_len + 4; // Include the initial 4 bytes in the total length
+    // let want_cap_list_len = hex::encode(want_cap_list_len.to_be_bytes())
+    //     .chars()
+    //     .skip(4)
+    //     .collect::<String>();
+    // let want_cap_list = format!("{}{}", want_cap_list_len, want_cap_list);
     let want_head_ref = format!("want {}\n", head_ref_id);
     let want_head_ref_len: u32 = want_head_ref
         .len()
@@ -199,11 +163,16 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
         .enumerate()
         .map(|(idx, object)| {
             println!("Object type: {}", object.r#type.to_string());
+
             object
-                .hash_file()
+                .save_as_git_object_file()
                 .context(anyhow!("Hashing {}th object", idx))
+                .map(|digest| (digest, object))
         })
-        .collect::<Result<Vec<_>, _>>();
+        .collect::<Result<HashMap<_, _>, _>>()
+        .and_then(|object_map| {
+            save_objects_as_files(object_map).context("Saving git objects as files")
+        });
     maybe_cd.and(maybe_init).and(maybe_objects).or_else(|err| {
         std::env::set_current_dir(curr_dir).expect("Changing back to pre-clone directory must succeed, because changing initial directory succeeded");
         std::fs::remove_dir_all(target_dir_path).expect("Deleting clone target directory must succeed, because creating it succeeded");
@@ -291,7 +260,7 @@ fn parse_bytes<'a, 'b>(input: &'a [u8], value: &'b [u8]) -> ParseResult<'a, Stri
     Ok((parsed_value, input))
 }
 
-fn parse_pack_file<'a>(input: &'a [u8]) -> ParseResult<'a, Vec<ObjectData>> {
+fn parse_pack_file<'a>(input: &'a [u8]) -> ParseResult<'a, Vec<ObjectDataRaw>> {
     let pack = b"PACK";
     let mut iter = input.iter().enumerate();
     let mut object_count = Vec::with_capacity(4);
@@ -325,7 +294,7 @@ fn parse_pack_file<'a>(input: &'a [u8]) -> ParseResult<'a, Vec<ObjectData>> {
     );
     let mut objects = Vec::with_capacity(object_count as usize);
     let mut total_skip = 12; // Ignore header
-    for i in 0..object_count {
+    for _ in 0..object_count {
         let object_type_size_len = input
             .iter()
             .skip(total_skip)
@@ -360,7 +329,7 @@ fn parse_pack_file<'a>(input: &'a [u8]) -> ParseResult<'a, Vec<ObjectData>> {
         z.read_to_end(&mut content)
             .context("Decoding object data from PACK file")?;
 
-        let obj = ObjectData::new(object_type, &content);
+        let obj = ObjectDataRaw::new(object_type, &content);
         objects.push(obj);
         total_skip += z.total_in() as usize;
     }

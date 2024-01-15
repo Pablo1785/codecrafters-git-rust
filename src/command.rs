@@ -1,9 +1,8 @@
 use std::{fs, io::Write, os::unix::fs::PermissionsExt, path::Path};
 
 use crate::{
-    object::{ObjectData, ObjectType},
-    tree::parse_all_tree_entries,
-    Mode, TreeEntry,
+    object::{ObjectDataRaw, ObjectType},
+    tree::{parse_all_tree_entries, Mode, TreeEntry},
 };
 
 use anyhow::{anyhow, Context, Result};
@@ -25,7 +24,7 @@ pub fn init() -> Result<()> {
 }
 
 pub fn cat_file(object_hash: &str) -> Result<()> {
-    let ObjectData { content, .. } = ObjectData::try_read_from_local_repo(object_hash)?;
+    let ObjectDataRaw { content, .. } = ObjectDataRaw::try_read_from_local_repo(object_hash)?;
     let mut out = std::io::stdout().lock();
     out.write_all(&content).context("Writing to STDOUT")?;
     out.flush().context("Flushing STDOUT")
@@ -34,8 +33,8 @@ pub fn cat_file(object_hash: &str) -> Result<()> {
 pub fn hash_file(file_path: &str) -> Result<()> {
     // Build hashable content
     let read_content = std::fs::read(file_path).context("Reading file")?;
-    let object = ObjectData::blob(&read_content);
-    let digest = object.hash_file()?;
+    let object = ObjectDataRaw::blob(&read_content);
+    let digest = object.save_as_git_object_file()?;
 
     // Write hash to STDOUT
     let mut out = std::io::stdout().lock();
@@ -45,10 +44,10 @@ pub fn hash_file(file_path: &str) -> Result<()> {
 }
 
 pub fn ls_tree(tree_hash: &str) -> Result<()> {
-    let ObjectData { content, .. } = ObjectData::try_read_from_local_repo(tree_hash)?;
-    let (tree_object_names, _unparsed_input) = parse_all_tree_entries(&content)
+    let ObjectDataRaw { content, .. } = ObjectDataRaw::try_read_from_local_repo(tree_hash)?;
+    let (tree_entries, _unparsed_input) = parse_all_tree_entries(&content)
         .context("Parsing decoded object file content as tree entries")?;
-    for name in tree_object_names {
+    for TreeEntry { name, .. } in tree_entries {
         println!("{name}");
     }
     Ok(())
@@ -60,7 +59,7 @@ pub fn write_tree() -> Result<()> {
     Ok(())
 }
 
-fn write_subtree(dir_path: impl AsRef<Path>) -> Result<(String, ObjectData)> {
+fn write_subtree(dir_path: impl AsRef<Path>) -> Result<(String, ObjectDataRaw)> {
     let entries = std::fs::read_dir(dir_path)?
         .collect::<Result<Vec<_>, _>>()
         .context("Could not access one of the entries")?;
@@ -105,7 +104,7 @@ fn write_subtree(dir_path: impl AsRef<Path>) -> Result<(String, ObjectData)> {
             let content =
                 std::fs::read(entry.path()).context("Reading dir entry content to be hashed")?;
 
-            let object = ObjectData::blob(&content);
+            let object = ObjectDataRaw::blob(&content);
             object
         };
         tree_entries.push(TreeEntry {
@@ -120,12 +119,12 @@ fn write_subtree(dir_path: impl AsRef<Path>) -> Result<(String, ObjectData)> {
         .map(|e| e.format_bytes())
         .flatten()
         .collect::<Vec<_>>();
-    let object = ObjectData {
+    let object = ObjectDataRaw {
         r#type: ObjectType::Tree,
         content,
     };
     let tree_hash = object
-        .hash_file()
+        .save_as_git_object_file()
         .context("Saving the main tree object failed")?;
     Ok((tree_hash, object))
 }
@@ -140,8 +139,10 @@ pub fn commit_tree(tree_hash: String, parent_commit_hash: String, message: Strin
         tree_hash, parent_commit_hash, timestamp, message
     )
     .into_bytes();
-    let object = ObjectData::new(ObjectType::Commit, &content);
-    let digest = object.hash_file().context("Saving commit object")?;
+    let object = ObjectDataRaw::new(ObjectType::Commit, &content);
+    let digest = object
+        .save_as_git_object_file()
+        .context("Saving commit object")?;
     println!("{digest}");
     Ok(())
 }

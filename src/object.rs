@@ -1,11 +1,15 @@
+use std::collections::HashMap;
 use std::io::{Read, Write};
+use std::path::Path;
 use std::{fs::File, io::BufReader, path::PathBuf};
 
-use anyhow::bail;
 use anyhow::Context;
 use anyhow::Result;
+use anyhow::{anyhow, bail};
 use flate2::{read::ZlibDecoder, write::ZlibEncoder, Compression};
 use sha1::{Digest, Sha1};
+
+use crate::ParseResult;
 
 #[derive(Debug)]
 pub enum ObjectType {
@@ -66,12 +70,12 @@ impl TryFrom<Vec<u8>> for ObjectType {
     }
 }
 
-pub struct ObjectData {
+pub struct ObjectDataRaw {
     pub(crate) r#type: ObjectType,
     pub(crate) content: Vec<u8>,
 }
 
-impl ObjectData {
+impl ObjectDataRaw {
     pub fn new(object_type: ObjectType, content: &[u8]) -> Self {
         Self {
             r#type: object_type,
@@ -102,7 +106,7 @@ impl ObjectData {
     }
 
     /// Save file into the local git repository. Return its hex digest
-    pub fn hash_file(&self) -> Result<String> {
+    pub fn save_as_git_object_file(&self) -> Result<String> {
         let digest = self.hash_hex();
 
         // Create object file
@@ -148,4 +152,29 @@ impl ObjectData {
             .collect::<Vec<_>>();
         Ok(Self::new(object_type, &content))
     }
+}
+
+pub fn save_objects_as_files(objects: HashMap<String, ObjectDataRaw>) -> Result<()> {
+    let (commits, trees, blobs) = {
+        let (mut commits, mut trees, mut blobs) = (HashMap::new(), HashMap::new(), HashMap::new());
+        for (digest, object) in objects.into_iter() {
+            match object.r#type {
+                ObjectType::Tree => trees.insert(digest, object),
+                ObjectType::Blob => blobs.insert(digest, object),
+                ObjectType::Commit => commits.insert(digest, object),
+                _unsupported_type => continue,
+            };
+        }
+        (commits, trees, blobs)
+    };
+    let mut commit_history: Vec<ObjectDataRaw> = Vec::with_capacity(commits.len());
+    commits
+        .iter()
+        .map(|(_, commit)| parse_commit(&commit.content).map(|(parent_hashes, tree_hashes)| {}));
+    todo!()
+}
+
+/// Attempts to parse raw byte content of a commit object. Returns this commit's tree hash and a list of this commit's parent hashes
+fn parse_commit<'a>(input: &'a [u8]) -> ParseResult<'a, (Vec<Vec<u8>>, Vec<u8>)> {
+    todo!()
 }

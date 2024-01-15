@@ -2,7 +2,60 @@ use anyhow::{anyhow, Context};
 
 use crate::{ParseError, ParseResult};
 
-pub fn parse_all_tree_entries<'a>(input: &'a [u8]) -> ParseResult<'a, Vec<String>> {
+pub enum Mode {
+    NormalFile,
+    Executable,
+    SymbolicLink,
+    Tree,
+    Submodule,
+}
+
+impl ToString for Mode {
+    fn to_string(&self) -> String {
+        match self {
+            Mode::NormalFile => "100644",
+            Mode::Executable => "100755",
+            Mode::SymbolicLink => "120000",
+            Mode::Tree => "40000",
+            Mode::Submodule => "160000",
+        }
+        .to_string()
+    }
+}
+
+impl FromIterator<u8> for Mode {
+    fn from_iter<T: IntoIterator<Item = u8>>(iter: T) -> Self {
+        let bytes = iter.into_iter().collect::<Vec<u8>>();
+        todo!()
+    }
+}
+
+impl TryFrom<Vec<u8>> for Mode {
+    type Error = ParseError<Vec<u8>>;
+
+    fn try_from(value: Vec<u8>) -> Result<Self, Self::Error> {
+        todo!()
+    }
+}
+
+pub struct TreeEntry {
+    pub mode: Mode,
+    pub name: String,
+    pub hash: Vec<u8>,
+}
+
+impl TreeEntry {
+    pub fn format_bytes(&self) -> Vec<u8> {
+        let mode_name = format!("{} {}\x00", self.mode.to_string(), self.name);
+        mode_name
+            .into_bytes()
+            .into_iter()
+            .chain(self.hash.clone().into_iter())
+            .collect()
+    }
+}
+
+pub fn parse_all_tree_entries<'a>(input: &'a [u8]) -> ParseResult<'a, Vec<TreeEntry>> {
     let mut unparsed_input = input;
     let mut output = vec![];
     loop {
@@ -31,7 +84,13 @@ pub fn parse_all_tree_entries<'a>(input: &'a [u8]) -> ParseResult<'a, Vec<String
     Ok((output, unparsed_input))
 }
 
-fn parse_tree_entry<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
+fn parse_tree_entry<'a>(input: &'a [u8]) -> ParseResult<'a, TreeEntry> {
+    let mode_bytes = input
+        .iter()
+        .take_while(|b| b != &&b' ')
+        .cloned()
+        .collect::<Vec<_>>();
+    let mode = Mode::try_from(mode_bytes).context("Parsing tree entry mode")?;
     let name_bytes: Vec<_> = input
         .iter()
         .skip_while(|b| b != &&b' ')
@@ -44,6 +103,14 @@ fn parse_tree_entry<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
             unparsed_input: input.to_vec(),
         });
     }
+
+    let hash = input
+        .iter()
+        .skip_while(|b| b != &&b'\0')
+        .skip(1)
+        .take(20)
+        .cloned()
+        .collect::<Vec<_>>();
     let to_skip = input.iter().take_while(|&&b| b != b'\0').count();
     let to_skip = to_skip + 20 + 1;
 
@@ -56,7 +123,7 @@ fn parse_tree_entry<'a>(input: &'a [u8]) -> ParseResult<'a, String> {
     } else {
         &input[to_skip..]
     };
-    let tree_object_name =
+    let name =
         String::from_utf8(name_bytes).context(anyhow!("Decoding tree object name as utf8"))?;
-    Ok((tree_object_name, unparsed_input))
+    Ok((TreeEntry { mode, name, hash }, unparsed_input))
 }
