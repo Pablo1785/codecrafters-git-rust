@@ -1,4 +1,4 @@
-use anyhow::{anyhow, Context};
+use anyhow::{anyhow, bail, Context};
 
 use crate::{ParseError, ParseResult};
 
@@ -23,18 +23,19 @@ impl ToString for Mode {
     }
 }
 
-impl FromIterator<u8> for Mode {
-    fn from_iter<T: IntoIterator<Item = u8>>(iter: T) -> Self {
-        let bytes = iter.into_iter().collect::<Vec<u8>>();
-        todo!()
-    }
-}
-
 impl TryFrom<Vec<u8>> for Mode {
-    type Error = ParseError<Vec<u8>>;
+    type Error = anyhow::Error;
 
     fn try_from(value: Vec<u8>) -> Result<Self, Self::Error> {
-        todo!()
+        let mode = match value.as_slice() {
+            b"100644" => Mode::NormalFile,
+            b"100755" => Mode::Executable,
+            b"120000" => Mode::SymbolicLink,
+            b"40000" => Mode::Tree,
+            b"160000" => Mode::Submodule,
+            unrecognized => bail!("Unregonized mode byte string: {:#?}", unrecognized),
+        };
+        Ok(mode)
     }
 }
 
