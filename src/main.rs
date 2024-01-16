@@ -146,12 +146,10 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
         bail!("Received an empty negotiation response.")
     }
     let nak = b"0008NAK\n";
-    let res_bytes: Vec<_> = res_bytes
-        .into_iter()
-        .zip(nak.into_iter().chain(b"\0".into_iter().cycle()))
-        .skip_while(|(b, nak_b)| &b == nak_b)
-        .map(|(b, _)| b)
-        .collect(); // Skip "NAK" pkt line
+    let res_bytes = res_bytes.strip_prefix(nak).ok_or(anyhow!(
+        "Negotiation response must start with header: {:#?}",
+        nak
+    ))?; // Skip "NAK" pkt line
     let (objects, _unparsed_input) =
         parse_pack_file(&res_bytes).context("Parsing PACK file response")?;
 

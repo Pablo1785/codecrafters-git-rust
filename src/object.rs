@@ -238,43 +238,18 @@ pub fn parse_object_in_pack_file<'a>(mut input: &'a [u8]) -> ParseResult<'a, Obj
 
 pub fn parse_pack_file<'a>(mut input: &'a [u8]) -> ParseResult<'a, Vec<ObjectDataRaw>> {
     let pack = b"PACK";
-    let mut iter = input.iter().enumerate();
-    let mut object_count = Vec::with_capacity(4);
-    while let Some((idx, b)) = iter.next() {
-        if idx < pack.len() {
-            // PACK string tag
-            if &pack[idx] == b {
-                continue;
-            } else {
-                return Err(anyhow!(
-                    "Invalid PACK header: there was no PACK string tag in the header"
-                )
-                .into());
-            }
-        } else if idx < 8 {
-            // Version number
-            continue;
-        } else if idx < 12 {
-            object_count.push(*b);
-        } else {
-            // Finished
-            break;
-        }
-    }
-    drop(iter); // iter is not needed anymore
-    let object_count = object_count; // Ignore "PACK" and version number, 4 bytes each
+    input = input.strip_prefix(pack).ok_or(anyhow!(
+        "Invalid PACK header: there was no PACK string tag in the header"
+    ))?;
+    input = &input[4..]; // Version number
+    let object_count = &input[..4];
     let object_count: u32 = u32::from_be_bytes(
         object_count
             .try_into()
             .map_err(|_| anyhow!("There must be 4b object count in the header"))?,
     );
+    input = &input[4..];
     let mut objects = Vec::with_capacity(object_count as usize);
-    let skip_header = 12; // Ignore header
-    input = if skip_header < input.len() {
-        &input[skip_header..]
-    } else {
-        &input[0..0]
-    };
     let hash_bytes_len = 20; // SHA1 length in bytes
     for _ in 0..object_count {
         let (obj, unparsed_input) =
@@ -289,7 +264,7 @@ pub fn parse_pack_file<'a>(mut input: &'a [u8]) -> ParseResult<'a, Vec<ObjectDat
             input.len()
         )));
     }
-    Ok((objects, input))
+    Ok((objects, &[]))
 }
 
 /// Attempts to parse raw byte content of a commit object. Returns this commit's tree hash and a list of this commit's parent hashes
@@ -329,6 +304,11 @@ fn save_tree_object_as_files(
     blobs: &HashMap<String, ObjectDataRaw>,
     trees: &HashMap<String, ObjectDataRaw>,
 ) -> Result<()> {
+    std::fs::create_dir_all(&root_path).context(anyhow!(
+        "Creating directory path {:?} for tree {}",
+        root_path.as_ref(),
+        tree_hash
+    ))?;
     parse_all_tree_entries(&tree_obj.content).map(|(tree_entries, _unparsed_input)| {
         tree_entries
             .iter()
@@ -375,11 +355,13 @@ fn save_tree_object_as_files(
 
 #[cfg(test)]
 mod tests {
-    use std::io::Write;
+    use std::{collections::HashMap, io::Write};
 
     use flate2::{write::ZlibEncoder, Compression};
 
     use crate::object::{parse_commit, parse_object_in_pack_file, parse_pack_file, ObjectDataRaw};
+
+    use super::save_tree_object_as_files;
 
     #[test]
     fn parse_commit_with_one_parent() {
@@ -443,5 +425,39 @@ mod tests {
             .unwrap()
             .0
         );
+    }
+
+    #[test]
+    fn save_one_tree_object_as_files() {
+        let clone_path = "./tmp";
+
+        let file_obj = ObjectDataRaw {
+            r#type: super::ObjectType::Blob,
+            content: b"Hi, mom!".to_vec(),
+        };
+        let dir_obj = ObjectDataRaw {
+            r#type: super::ObjectType::Tree,
+            content: vec![],
+        };
+        let file_digest = file_obj.hash_hex();
+        let dir_digest = dir_obj.hash_hex();
+
+        let tree_obj = ObjectDataRaw {
+            r#type: super::ObjectType::Tree,
+            content: vec![
+                b"100644 myfile.txt\0".to_vec(),
+                file_obj.hash_bytes(),
+                b"40000 mydir\0".to_vec(),
+                dir_obj.hash_bytes(),
+            ]
+            .concat(),
+        };
+        let tree_hash = tree_obj.hash_hex();
+
+        let blobs: HashMap<_, _> = vec![(file_digest, file_obj)].into_iter().collect();
+        let trees: HashMap<_, _> = vec![(dir_digest, dir_obj)].into_iter().collect();
+
+        save_tree_object_as_files(&tree_hash, &tree_obj, clone_path, &blobs, &trees)
+            .expect("Should save correctly");
     }
 }

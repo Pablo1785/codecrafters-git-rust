@@ -34,7 +34,13 @@ impl TryFrom<Vec<u8>> for Mode {
             b"120000" => Mode::SymbolicLink,
             b"40000" => Mode::Tree,
             b"160000" => Mode::Submodule,
-            unrecognized => bail!("Unrecognized mode byte string: {:#?}", unrecognized),
+            unrecognized => bail!(
+                "Unrecognized mode byte string: <START>{}<END>",
+                unrecognized
+                    .into_iter()
+                    .map(|b| *b as char)
+                    .collect::<String>()
+            ),
         };
         Ok(mode)
     }
@@ -93,48 +99,35 @@ fn parse_tree_entry<'a>(input: &'a [u8]) -> ParseResult<'a, TreeEntry> {
             unparsed_input: input.to_vec(),
         });
     }
-    let mode_bytes = input
-        .iter()
-        .take_while(|b| b != &&b' ')
-        .cloned()
-        .collect::<Vec<_>>();
-    if mode_bytes.len() == 0 {
+    let original_input = input;
+    let mode_bytes_count = input.iter().take_while(|b| b != &&b' ').count();
+    if mode_bytes_count == 0 || mode_bytes_count + 1 >= input.len() {
         return Err(ParseError::NoContent {
-            unparsed_input: input.to_vec(),
+            unparsed_input: original_input.to_vec(),
         });
     }
-    let mode = Mode::try_from(mode_bytes).context("Parsing tree entry mode")?;
-    let name_bytes: Vec<_> = input
-        .iter()
-        .skip_while(|b| b != &&b' ')
-        .skip(1)
-        .take_while(|b| b != &&b'\0')
-        .cloned()
-        .collect();
-    if name_bytes.len() == 0 {
+    let (mode_bytes, input) = input.split_at(mode_bytes_count);
+    let input = &input[1..];
+    let mode = Mode::try_from(mode_bytes.to_vec()).context("Parsing tree entry mode")?;
+    let name_bytes_count = input.iter().take_while(|b| b != &&b'\0').count();
+    if name_bytes_count == 0 || name_bytes_count + 1 >= input.len() {
         return Err(ParseError::NoContent {
-            unparsed_input: input.to_vec(),
+            unparsed_input: original_input.to_vec(),
         });
     }
+    let (name_bytes, input) = input.split_at(name_bytes_count);
+    let input = &input[1..];
     let hash_bytes_len = 20;
-    let hash = input
-        .iter()
-        .skip_while(|b| b != &&b'\0')
-        .skip(1)
-        .take(hash_bytes_len)
-        .cloned()
-        .collect::<Vec<_>>();
-    let to_skip = input.iter().take_while(|&&b| b != b'\0').count();
-    let to_skip = to_skip + hash_bytes_len + 1;
-
-    let unparsed_input = if input.len() <= to_skip {
-        &input[0..0]
-    } else {
-        &input[to_skip..]
-    };
-    let name =
-        String::from_utf8(name_bytes).context(anyhow!("Decoding tree object name as utf8"))?;
-    Ok((TreeEntry { mode, name, hash }, unparsed_input))
+    if input.len() < hash_bytes_len {
+        return Err(ParseError::NoContent {
+            unparsed_input: original_input.to_vec(),
+        });
+    }
+    let (hash_bytes, input) = input.split_at(hash_bytes_len);
+    let hash = hash_bytes.to_vec();
+    let name = String::from_utf8(name_bytes.to_vec())
+        .context(anyhow!("Decoding tree object name as utf8"))?;
+    Ok((TreeEntry { mode, name, hash }, input))
 }
 
 #[cfg(test)]
