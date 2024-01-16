@@ -109,16 +109,16 @@ fn parse_tree_entry<'a>(input: &'a [u8]) -> ParseResult<'a, TreeEntry> {
             unparsed_input: input.to_vec(),
         });
     }
-
+    let hash_bytes_len = 40;
     let hash = input
         .iter()
         .skip_while(|b| b != &&b'\0')
         .skip(1)
-        .take(20)
+        .take(hash_bytes_len)
         .cloned()
         .collect::<Vec<_>>();
     let to_skip = input.iter().take_while(|&&b| b != b'\0').count();
-    let to_skip = to_skip + 20 + 1;
+    let to_skip = to_skip + hash_bytes_len + 1;
 
     let unparsed_input = if input.len() == 0 {
         return Err(ParseError::NoContent {

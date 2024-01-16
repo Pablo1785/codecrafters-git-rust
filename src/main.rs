@@ -296,6 +296,7 @@ fn parse_pack_file<'a>(input: &'a [u8]) -> ParseResult<'a, Vec<ObjectDataRaw>> {
     );
     let mut objects = Vec::with_capacity(object_count as usize);
     let mut total_skip = 12; // Ignore header
+    let hash_bytes_len = 40; // SHA1 length in bytes
     for _ in 0..object_count {
         let object_type_size_len = input
             .iter()
@@ -320,7 +321,7 @@ fn parse_pack_file<'a>(input: &'a [u8]) -> ParseResult<'a, Vec<ObjectDataRaw>> {
             bit_shift += 7;
         }
         if let ObjectType::RefDelta = object_type {
-            total_skip += 20;
+            total_skip += hash_bytes_len;
         }
         let mut content = vec![];
         let mut z = ZlibDecoder::new(if total_skip < input.len() {
@@ -341,9 +342,10 @@ fn parse_pack_file<'a>(input: &'a [u8]) -> ParseResult<'a, Vec<ObjectDataRaw>> {
     } else {
         &input[0..0]
     };
-    if unparsed_input.len() != 20 {
+    if unparsed_input.len() != hash_bytes_len {
         return Err(ParseError::Actual(anyhow!(
-            "PACK files must end with a 20-byte hash, got {} bytes instead",
+            "PACK files must end with a {}-byte hash, got {} bytes instead",
+            hash_bytes_len,
             unparsed_input.len()
         )));
     }
