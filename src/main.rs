@@ -21,6 +21,7 @@ use cli::Cli;
 
 use flate2::read::ZlibDecoder;
 
+use object::parse_object_in_pack_file;
 use object::save_objects_as_files;
 use reqwest::header::CONTENT_TYPE;
 use thiserror::Error;
@@ -262,7 +263,7 @@ fn parse_bytes<'a, 'b>(input: &'a [u8], value: &'b [u8]) -> ParseResult<'a, Stri
     Ok((parsed_value, input))
 }
 
-fn parse_pack_file<'a>(input: &'a [u8]) -> ParseResult<'a, Vec<ObjectDataRaw>> {
+fn parse_pack_file<'a>(mut input: &'a [u8]) -> ParseResult<'a, Vec<ObjectDataRaw>> {
     let pack = b"PACK";
     let mut iter = input.iter().enumerate();
     let mut object_count = Vec::with_capacity(4);
@@ -295,59 +296,25 @@ fn parse_pack_file<'a>(input: &'a [u8]) -> ParseResult<'a, Vec<ObjectDataRaw>> {
             .map_err(|_| anyhow!("There must be 4b object count in the header"))?,
     );
     let mut objects = Vec::with_capacity(object_count as usize);
-    let mut total_skip = 12; // Ignore header
-    let hash_bytes_len = 20; // SHA1 length in bytes
-    for _ in 0..object_count {
-        let object_type_size_len = input
-            .iter()
-            .skip(total_skip)
-            .take_while(|&&b| (0b10000000 & b) > 0)
-            .count()
-            + 1; // Each type/size byte starts with a '1', last byte starts with a '0' so take one extra
-        let object_type_size: Vec<_> = input
-            .iter()
-            .skip(total_skip)
-            .take(object_type_size_len)
-            .map(|&b| b as u64)
-            .collect();
-        total_skip += object_type_size.len();
-        let object_type = ObjectType::try_from(object_type_size[0])
-            .context("Parsing object type in PACK response")?;
-        let first_line: u64 = 0b1111 & object_type_size[0];
-        let mut size: u64 = first_line; // TODO: Expand to arbitrary bit length
-        let mut bit_shift = 4;
-        for size_byte in object_type_size.iter().skip(1) {
-            size = size | ((size_byte & 0b1111111) << bit_shift);
-            bit_shift += 7;
-        }
-        if let ObjectType::RefDelta = object_type {
-            total_skip += hash_bytes_len;
-        }
-        let mut content = vec![];
-        let mut z = ZlibDecoder::new(if total_skip < input.len() {
-            &input[total_skip..]
-        } else {
-            &input[0..0]
-        });
-        z.read_to_end(&mut content)
-            .context("Decoding object data from PACK file")?;
-
-        let obj = ObjectDataRaw::new(object_type, &content);
-        objects.push(obj);
-        total_skip += z.total_in() as usize;
-    }
-    let unparsed_input = if total_skip < input.len() {
-        let (_, i) = input.split_at(total_skip);
-        i
+    let skip_header = 12; // Ignore header
+    input = if skip_header < input.len() {
+        &input[skip_header..]
     } else {
         &input[0..0]
     };
-    if unparsed_input.len() != hash_bytes_len {
+    let hash_bytes_len = 20; // SHA1 length in bytes
+    for _ in 0..object_count {
+        let (obj, unparsed_input) =
+            parse_object_in_pack_file(input).context("Parsing object in PACK file")?;
+        objects.push(obj);
+        input = unparsed_input;
+    }
+    if input.len() != hash_bytes_len {
         return Err(ParseError::Actual(anyhow!(
             "PACK files must end with a {}-byte hash, got {} bytes instead",
             hash_bytes_len,
-            unparsed_input.len()
+            input.len()
         )));
     }
-    Ok((objects, unparsed_input))
+    Ok((objects, input))
 }

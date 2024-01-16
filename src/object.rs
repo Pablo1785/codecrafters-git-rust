@@ -10,6 +10,7 @@ use flate2::{read::ZlibDecoder, write::ZlibEncoder, Compression};
 use sha1::{Digest, Sha1};
 
 use crate::tree::parse_all_tree_entries;
+use crate::ParseResult;
 
 #[derive(Debug)]
 pub enum ObjectType {
@@ -201,6 +202,37 @@ pub fn save_objects_as_files(
         })
         .collect::<Result<Vec<_>, _>>()?;
     Ok(())
+}
+
+pub fn parse_object_in_pack_file<'a>(mut input: &'a [u8]) -> ParseResult<'a, ObjectDataRaw> {
+    let object_type_size_bytes_len =
+        input.iter().take_while(|&&b| (0b10000000 & b) > 0).count() + 1; // Each type/size byte starts with a '1', last byte starts with a '0' so take one extra
+    let object_type_size: Vec<_> = input
+        .iter()
+        .take(object_type_size_bytes_len)
+        .map(|&b| b as u64)
+        .collect();
+    input = &input[object_type_size.len()..];
+    let object_type = ObjectType::try_from(object_type_size[0])
+        .context("Parsing object type in PACK response")?;
+    let first_line: u64 = 0b1111 & object_type_size[0];
+    let mut size: u64 = first_line; // TODO: Expand to arbitrary bit length
+    let mut bit_shift = 4;
+    for size_byte in object_type_size.iter().skip(1) {
+        size = size | ((size_byte & 0b1111111) << bit_shift);
+        bit_shift += 7;
+    }
+    if let ObjectType::RefDelta = object_type {
+        input = &input[20..];
+    }
+    let mut content = vec![];
+    let mut z = ZlibDecoder::new(input);
+    z.read_to_end(&mut content)
+        .context("Decoding object data from PACK file")?;
+
+    let obj = ObjectDataRaw::new(object_type, &content);
+    let unparsed_input = &input[z.total_in() as usize..];
+    Ok((obj, unparsed_input))
 }
 
 /// Attempts to parse raw byte content of a commit object. Returns this commit's tree hash and a list of this commit's parent hashes
