@@ -153,30 +153,33 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
     let (objects, _unparsed_input) =
         parse_pack_file(&res_bytes).context("Parsing PACK file response")?;
 
-    let curr_dir = std::env::current_dir().context("Saving initial directory path")?;
+    let original_dir = std::env::current_dir().context("Saving initial directory path")?;
     std::fs::create_dir_all(&target_dir_path).context("Creating clone target directory")?;
     let maybe_cd = std::env::set_current_dir(&target_dir_path)
         .context("Changing current directory to the clone target directory");
+    let maybe_curr_dir =
+        std::env::current_dir().context("Getting current dir in the clone target directory");
     let maybe_init = init().context("Initializing new repository to clone into");
-    let maybe_objects = objects
-        .into_iter()
-        .enumerate()
-        .map(|(idx, object)| {
-            object
-                .save_as_git_object_file()
-                .context(anyhow!("Hashing {}th object", idx))
-                .map(|digest| {
-                    println!("Object type: {} {}", object.r#type.to_string(), digest);
-                    (digest, object)
-                })
-        })
-        .collect::<Result<HashMap<_, _>, _>>()
-        .and_then(|object_map| {
-            save_objects_as_files(object_map, &target_dir_path)
-                .context("Saving git objects as files")
-        });
+    let maybe_objects = maybe_curr_dir.and_then(|curr_dir| {
+        objects
+            .into_iter()
+            .enumerate()
+            .map(|(idx, object)| {
+                object
+                    .save_as_git_object_file()
+                    .context(anyhow!("Hashing {}th object", idx))
+                    .map(|digest| {
+                        println!("Object type: {} {}", object.r#type.to_string(), digest);
+                        (digest, object)
+                    })
+            })
+            .collect::<Result<HashMap<_, _>, _>>()
+            .and_then(|object_map| {
+                save_objects_as_files(object_map, &curr_dir).context("Saving git objects as files")
+            })
+    });
     maybe_cd.and(maybe_init).and(maybe_objects).or_else(|err| {
-        std::env::set_current_dir(curr_dir).expect("Changing back to pre-clone directory must succeed, because changing initial directory succeeded");
+        std::env::set_current_dir(original_dir).expect("Changing back to pre-clone directory must succeed, because changing initial directory succeeded");
         std::fs::remove_dir_all(target_dir_path).expect("Deleting clone target directory must succeed, because creating it succeeded");
         Err(err)
     })?;
