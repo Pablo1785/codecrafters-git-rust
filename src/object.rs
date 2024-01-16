@@ -375,7 +375,7 @@ fn save_tree_object_as_files(
 
 #[cfg(test)]
 mod tests {
-    use std::{collections::HashMap, io::Write};
+    use std::{collections::HashMap, fs::DirEntry, io::Write, path::Path};
 
     use flate2::{write::ZlibEncoder, Compression};
 
@@ -485,7 +485,7 @@ mod tests {
     }
     #[test]
     fn save_multiple_objects_as_files() {
-        let clone_path = "./tmp";
+        let clone_path = "./tmp1";
 
         let file_obj = ObjectDataRaw {
             r#type: super::ObjectType::Blob,
@@ -535,5 +535,79 @@ mod tests {
             .expect("Must delete dir if it was created successfully");
         maybe_saved.expect("Should save tree object correctly");
         assert!(are_all_top_level_entries_present);
+    }
+
+    #[test]
+    fn save_multiple_objects_as_files_deeply_nested_trees() {
+        let clone_path = "./tmp2";
+
+        let file_obj = ObjectDataRaw {
+            r#type: super::ObjectType::Blob,
+            content: b"Hi, mom!".to_vec(),
+        };
+        let file_digest = file_obj.hash_hex();
+
+        let tree_obj3 = ObjectDataRaw {
+            r#type: super::ObjectType::Tree,
+            content: vec![b"100644 myfile.txt\0".to_vec(), file_obj.hash_bytes()].concat(),
+        };
+        let tree_digest3 = tree_obj3.hash_hex();
+
+        let tree_obj2 = ObjectDataRaw {
+            r#type: super::ObjectType::Tree,
+            content: vec![b"40000 mydir2\0".to_vec(), tree_obj3.hash_bytes()].concat(),
+        };
+        let tree_digest2 = tree_obj2.hash_hex();
+
+        let tree_obj1 = ObjectDataRaw {
+            r#type: super::ObjectType::Tree,
+            content: vec![b"40000 mydir1\0".to_vec(), tree_obj2.hash_bytes()].concat(),
+        };
+        let tree_digest1 = tree_obj1.hash_hex();
+
+        let commit_obj =
+            commit_obj_from_tree(tree_digest1.clone(), None, "Initial commit".to_string())
+                .expect("Must correctly build commit");
+
+        let object_map: HashMap<_, _> = [
+            (commit_obj.hash_hex(), commit_obj),
+            (tree_digest1, tree_obj1),
+            (tree_digest2, tree_obj2),
+            (tree_digest3, tree_obj3),
+            (file_digest, file_obj),
+        ]
+        .into_iter()
+        .collect();
+
+        std::fs::create_dir_all(clone_path).expect("Must create repo root successfully");
+        let maybe_saved = save_objects_as_files(object_map, clone_path);
+        let paths = get_paths(clone_path);
+        std::fs::remove_dir_all(clone_path)
+            .expect("Must delete dir if it was created successfully");
+        maybe_saved.expect("Should save tree object correctly");
+        assert_eq!(vec!["./tmp2/mydir1/mydir2/myfile.txt".to_string()], paths);
+    }
+
+    fn get_paths(root: impl AsRef<Path>) -> Vec<String> {
+        let (dirs, files): (Vec<_>, Vec<_>) = std::fs::read_dir(root)
+            .expect("Root dir must exist")
+            .map(|e| e.expect("Entry must exist or smth"))
+            .partition(|e| e.path().is_dir());
+        vec![
+            files
+                .into_iter()
+                .map(|f| {
+                    f.path()
+                        .to_str()
+                        .expect("File path must be valid string")
+                        .to_string()
+                })
+                .collect::<Vec<_>>(),
+            dirs.into_iter()
+                .map(|d| get_paths(d.path()))
+                .flatten()
+                .collect::<Vec<_>>(),
+        ]
+        .concat()
     }
 }

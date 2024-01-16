@@ -10,4 +10,4 @@ target/
 *.pdb
 
 # Test directories
-tmp
+tmp*
