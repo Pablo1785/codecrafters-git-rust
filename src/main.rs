@@ -141,7 +141,7 @@ async fn clone(url: reqwest::Url, target_dir_path: PathBuf) -> Result<()> {
         .await
         .context("Getting negotiation response bytes")?;
     if res_bytes.len() == 0 {
-        bail!("Received an empty negotiation response")
+        bail!("Received an empty negotiation response.")
     }
     let nak = b"0008NAK\n";
     let res_bytes: Vec<_> = res_bytes
