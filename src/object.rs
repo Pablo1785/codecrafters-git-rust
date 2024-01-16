@@ -178,7 +178,7 @@ pub fn save_objects_as_files(
             .map(|(digest, commit)| {
                 parse_commit(&commit.content)
                     .map(|hashes| {
-                        println!("Tree hash: {}", hashes.1);
+                        println!("Tree hash: {}, Parents: {:#?}", hashes.1, hashes.0);
                         (commit, hashes)
                     })
                     .context(anyhow!("Parsing commit {} into history", digest))
@@ -429,6 +429,39 @@ mod tests {
 
     #[test]
     fn save_one_tree_object_as_files() {
+        let clone_path = "./tmp";
+
+        let file_obj = ObjectDataRaw {
+            r#type: super::ObjectType::Blob,
+            content: b"Hi, mom!".to_vec(),
+        };
+        let dir_obj = ObjectDataRaw {
+            r#type: super::ObjectType::Tree,
+            content: vec![],
+        };
+        let file_digest = file_obj.hash_hex();
+        let dir_digest = dir_obj.hash_hex();
+
+        let tree_obj = ObjectDataRaw {
+            r#type: super::ObjectType::Tree,
+            content: vec![
+                b"100644 myfile.txt\0".to_vec(),
+                file_obj.hash_bytes(),
+                b"40000 mydir\0".to_vec(),
+                dir_obj.hash_bytes(),
+            ]
+            .concat(),
+        };
+        let tree_hash = tree_obj.hash_hex();
+
+        let blobs: HashMap<_, _> = vec![(file_digest, file_obj)].into_iter().collect();
+        let trees: HashMap<_, _> = vec![(dir_digest, dir_obj)].into_iter().collect();
+
+        save_tree_object_as_files(&tree_hash, &tree_obj, clone_path, &blobs, &trees)
+            .expect("Should save correctly");
+    }
+    #[test]
+    fn save_multiple_objects_as_files() {
         let clone_path = "./tmp";
 
         let file_obj = ObjectDataRaw {
