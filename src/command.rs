@@ -1,7 +1,7 @@
 use std::{fs, io::Write, os::unix::fs::PermissionsExt, path::Path};
 
 use crate::{
-    object::{ObjectDataRaw, ObjectType},
+    object::{commit_obj_from_tree, ObjectDataRaw, ObjectType},
     tree::{parse_all_tree_entries, Mode, TreeEntry},
 };
 
@@ -16,7 +16,7 @@ pub fn init() -> Result<()> {
         .and(maybe_refs)
         .and(maybe_head)
         .or_else(|err| {
-            fs::remove_dir(".git")
+            fs::remove_dir_all(".git")
                 .expect("Cleaning up .git repository after 'init' error must succeed, because creating .git repository succeeded");
             Err(err)
         })?;
@@ -130,16 +130,7 @@ fn write_subtree(dir_path: impl AsRef<Path>) -> Result<(String, ObjectDataRaw)> 
 }
 
 pub fn commit_tree(tree_hash: String, parent_commit_hash: String, message: String) -> Result<()> {
-    let timestamp = std::time::SystemTime::now()
-        .elapsed()
-        .context("Getting commit timestamp")?
-        .as_millis();
-    let content = format!(
-        "tree {}\nparent {}\nauthor John Doe <john.doe@example.com> {} -0700\n\n{}\n",
-        tree_hash, parent_commit_hash, timestamp, message
-    )
-    .into_bytes();
-    let object = ObjectDataRaw::new(ObjectType::Commit, &content);
+    let object = commit_obj_from_tree(tree_hash, Some(parent_commit_hash), message)?;
     let digest = object
         .save_as_git_object_file()
         .context("Saving commit object")?;

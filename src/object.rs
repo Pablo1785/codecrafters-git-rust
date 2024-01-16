@@ -156,6 +156,26 @@ impl ObjectDataRaw {
     }
 }
 
+pub fn commit_obj_from_tree(
+    tree_hash: String,
+    parent_commit_hash: Option<String>,
+    message: String,
+) -> Result<ObjectDataRaw> {
+    let timestamp = std::time::SystemTime::now()
+        .elapsed()
+        .context("Getting commit timestamp")?
+        .as_millis();
+    let content = format!(
+        "tree {}{}\nauthor John Doe <john.doe@example.com> {} -0700\n\n{}\n",
+        tree_hash,
+        parent_commit_hash.map_or(String::new(), |some_hash| format!("\nparent {}", some_hash)),
+        timestamp,
+        message
+    )
+    .into_bytes();
+    Ok(ObjectDataRaw::new(ObjectType::Commit, &content))
+}
+
 pub fn save_objects_as_files(
     objects: HashMap<String, ObjectDataRaw>,
     repo_root: impl AsRef<Path>,
@@ -178,7 +198,7 @@ pub fn save_objects_as_files(
             .map(|(digest, commit)| {
                 parse_commit(&commit.content)
                     .map(|hashes| {
-                        println!(" Tree hash: {}, Parents: {:#?}", hashes.1, hashes.0);
+                        println!("Tree hash: {}, Parents: {:#?}", hashes.1, hashes.0);
                         (commit, hashes)
                     })
                     .context(anyhow!("Parsing commit {} into history", digest))
@@ -361,7 +381,7 @@ mod tests {
 
     use crate::object::{parse_commit, parse_object_in_pack_file, parse_pack_file, ObjectDataRaw};
 
-    use super::save_tree_object_as_files;
+    use super::{commit_obj_from_tree, save_objects_as_files, save_tree_object_as_files};
 
     #[test]
     fn parse_commit_with_one_parent() {
@@ -457,8 +477,11 @@ mod tests {
         let blobs: HashMap<_, _> = vec![(file_digest, file_obj)].into_iter().collect();
         let trees: HashMap<_, _> = vec![(dir_digest, dir_obj)].into_iter().collect();
 
-        save_tree_object_as_files(&tree_hash, &tree_obj, clone_path, &blobs, &trees)
-            .expect("Should save correctly");
+        let maybe_saved =
+            save_tree_object_as_files(&tree_hash, &tree_obj, clone_path, &blobs, &trees);
+        std::fs::remove_dir_all(clone_path)
+            .expect("Must delete dir if it was created successfully");
+        maybe_saved.expect("Should save tree object correctly");
     }
     #[test]
     fn save_multiple_objects_as_files() {
@@ -485,12 +508,32 @@ mod tests {
             ]
             .concat(),
         };
-        let tree_hash = tree_obj.hash_hex();
+        let tree_digest = tree_obj.hash_hex();
 
-        let blobs: HashMap<_, _> = vec![(file_digest, file_obj)].into_iter().collect();
-        let trees: HashMap<_, _> = vec![(dir_digest, dir_obj)].into_iter().collect();
+        let commit_obj =
+            commit_obj_from_tree(tree_digest.clone(), None, "Initial commit".to_string())
+                .expect("Must correctly build commit");
 
-        save_tree_object_as_files(&tree_hash, &tree_obj, clone_path, &blobs, &trees)
-            .expect("Should save correctly");
+        let object_map: HashMap<_, _> = vec![
+            (commit_obj.hash_hex(), commit_obj),
+            (tree_digest, tree_obj),
+            (file_digest, file_obj),
+            (dir_digest, dir_obj),
+        ]
+        .into_iter()
+        .collect();
+
+        std::fs::create_dir_all(clone_path).expect("Must create repo root successfully");
+        let maybe_saved = save_objects_as_files(object_map, clone_path);
+        let required_names = ["myfile.txt", "mydir"];
+        let are_all_top_level_entries_present = std::fs::read_dir(clone_path)
+            .expect("Must read created dir")
+            .into_iter()
+            .map(|e| e.expect("Must read dir entry").file_name())
+            .all(|name| required_names.contains(&name.to_str().expect("Must be valid string")));
+        std::fs::remove_dir_all(clone_path)
+            .expect("Must delete dir if it was created successfully");
+        maybe_saved.expect("Should save tree object correctly");
+        assert!(are_all_top_level_entries_present);
     }
 }
