@@ -296,7 +296,7 @@ fn parse_pack_file<'a>(input: &'a [u8]) -> ParseResult<'a, Vec<ObjectDataRaw>> {
     );
     let mut objects = Vec::with_capacity(object_count as usize);
     let mut total_skip = 12; // Ignore header
-    let hash_bytes_len = 40; // SHA1 length in bytes
+    let hash_bytes_len = 20; // SHA1 length in bytes
     for _ in 0..object_count {
         let object_type_size_len = input
             .iter()
