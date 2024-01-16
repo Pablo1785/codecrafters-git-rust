@@ -178,7 +178,7 @@ pub fn save_objects_as_files(
             .map(|(digest, commit)| {
                 parse_commit(&commit.content)
                     .map(|hashes| {
-                        println!("Tree hash: {}, Parents: {:#?}", hashes.1, hashes.0);
+                        println!("Tree hash: {},Parents: {:#?}", hashes.1, hashes.0);
                         (commit, hashes)
                     })
                     .context(anyhow!("Parsing commit {} into history", digest))
