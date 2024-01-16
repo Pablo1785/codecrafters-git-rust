@@ -176,6 +176,21 @@ pub fn commit_obj_from_tree(
     Ok(ObjectDataRaw::new(ObjectType::Commit, &content))
 }
 
+fn topological_sort_of_commits(
+    commits: Vec<(ObjectDataRaw, (Vec<String>, String))>,
+) -> Vec<(ObjectDataRaw, (Vec<String>, String))> {
+    if commits.len() < 2 {
+        return commits;
+    }
+    let (first, rest) = commits
+        .split_first()
+        .expect("Must always be non-empty, checked in the same function");
+    if parents.len() == 0 {
+        return [vec![commits[0]], topological_sort_of_commits(commits[1..])].concat();
+    }
+    todo!()
+}
+
 pub fn save_objects_as_files(
     objects: HashMap<String, ObjectDataRaw>,
     repo_root: impl AsRef<Path>,
