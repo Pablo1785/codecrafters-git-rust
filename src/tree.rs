@@ -2,6 +2,7 @@ use anyhow::{anyhow, bail, Context};
 
 use crate::{ParseError, ParseResult};
 
+#[derive(Debug, PartialEq, Eq)]
 pub enum Mode {
     NormalFile,
     Executable,
@@ -39,6 +40,7 @@ impl TryFrom<Vec<u8>> for Mode {
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
 pub struct TreeEntry {
     pub mode: Mode,
     pub name: String,
@@ -132,4 +134,59 @@ fn parse_tree_entry<'a>(input: &'a [u8]) -> ParseResult<'a, TreeEntry> {
     let name =
         String::from_utf8(name_bytes).context(anyhow!("Decoding tree object name as utf8"))?;
     Ok((TreeEntry { mode, name, hash }, unparsed_input))
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::tree::{parse_all_tree_entries, Mode, TreeEntry};
+
+    use super::parse_tree_entry;
+
+    #[test]
+    fn parse_normal_file_entry() {
+        assert_eq!(
+            TreeEntry {
+                name: "myfile.txt".to_string(),
+                mode: Mode::NormalFile,
+                hash: b"a84943494657751ce187be401d6bf59ef7a2583c".to_vec(),
+            },
+            parse_tree_entry(b"100644 myfile.txt\0a84943494657751ce187be401d6bf59ef7a2583c")
+                .unwrap()
+                .0
+        );
+    }
+
+    #[test]
+    fn parse_subtree_entry() {
+        assert_eq!(
+            TreeEntry {
+                name: "mydir".to_string(),
+                mode: Mode::Tree,
+                hash: b"14f589a30cf4bd0ce2d7103aa7186abe0167427f".to_vec(),
+            },
+            parse_tree_entry(b"40000 mydir\014f589a30cf4bd0ce2d7103aa7186abe0167427f")
+                .unwrap()
+                .0
+        );
+    }
+
+    #[test]
+    fn parse_multiple_entries() {
+        let entry1 = TreeEntry {
+            name: "myfile.txt".to_string(),
+            mode: Mode::NormalFile,
+            hash: b"a84943494657751ce187be401d6bf59ef7a2583c".to_vec(),
+        };
+        let entry2 = TreeEntry {
+            name: "mydir".to_string(),
+            mode: Mode::Tree,
+            hash: b"14f589a30cf4bd0ce2d7103aa7186abe0167427f".to_vec(),
+        };
+        assert_eq!(
+            vec![entry1, entry2],
+            parse_all_tree_entries(b"100644 myfile.txt\0a84943494657751ce187be401d6bf59ef7a2583c40000 mydir\014f589a30cf4bd0ce2d7103aa7186abe0167427f")
+                .unwrap()
+                .0
+        );
+    }
 }

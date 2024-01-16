@@ -220,13 +220,15 @@ fn parse_commit(input: &[u8]) -> Result<(Vec<String>, String)> {
     } else {
         &input[0..0]
     };
+    let parent_prefix = b"\nparent ";
     let mut parent_hashes = vec![];
-    while input.starts_with(b"parent ") {
+    while input.starts_with(parent_prefix) {
+        let (start_idx, end_idx) = (parent_prefix.len(), parent_prefix.len() + hash_bytes_len);
         parent_hashes.push(
-            String::from_utf8(input[..hash_bytes_len].to_vec())
+            String::from_utf8(input[start_idx..end_idx].to_vec())
                 .context("Parsing parent commit hash as utf8")?,
         );
-        input = &input[hash_bytes_len..];
+        input = &input[end_idx..];
     }
     Ok((parent_hashes, tree_hash))
 }
@@ -280,4 +282,23 @@ fn save_tree_object_as_files(
             .collect::<Result<Vec<()>>>()
     })??;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::object::parse_commit;
+
+    #[test]
+    fn parse_commit_with_one_parent() {
+        assert_eq!(
+            (
+                vec!["e2416c930e81a8407210259948c69716c6145f8e".to_string()],
+                "26a17e2e3163d5165c7825d037c2fc0bb6a6fc34".to_string()
+            ),
+            parse_commit(
+                b"tree 26a17e2e3163d5165c7825d037c2fc0bb6a6fc34\nparent e2416c930e81a8407210259948c69716c6145f8e\nauthor Pablo1785 <pablo1785@wp.pl> 1705324649 +0100\ncommitter Pablo1785 <pablo1785@wp.pl> 1705324649 +0100\n\nprint object types\n"
+            )
+            .unwrap()
+        )
+    }
 }
