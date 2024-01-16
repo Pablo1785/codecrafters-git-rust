@@ -209,17 +209,22 @@ pub fn save_objects_as_files(
     };
     commit_history
         .iter()
-        .map(|(_obj, (_parent_hashes, tree_hash))| {
-            trees
-                .get(tree_hash)
-                .ok_or(anyhow!("Could not find tree with hash {}", tree_hash))
-                .map(|tree_obj| {
-                    save_tree_object_as_files(tree_hash, tree_obj, &repo_root, &blobs, &trees)
-                        .context(anyhow!(
-                            "Saving commit with tree hash {} as files",
-                            tree_hash
-                        ))
-                })
+        .map(|(_obj, (parent_hashes, tree_hash))| {
+            let maybe_tree = trees.get(tree_hash);
+            if maybe_tree.is_none() && parent_hashes.len() == 0 {
+                // Skip initial commit
+                Ok(Ok(()))
+            } else {
+                maybe_tree
+                    .ok_or(anyhow!("Could not find tree with hash {}", tree_hash))
+                    .map(|tree_obj| {
+                        save_tree_object_as_files(tree_hash, tree_obj, &repo_root, &blobs, &trees)
+                            .context(anyhow!(
+                                "Saving commit with tree hash {} as files",
+                                tree_hash
+                            ))
+                    })
+            }
         })
         .collect::<Result<Vec<_>, _>>()?;
     Ok(())
