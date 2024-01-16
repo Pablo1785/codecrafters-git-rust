@@ -22,6 +22,7 @@ use cli::Cli;
 use flate2::read::ZlibDecoder;
 
 use object::parse_object_in_pack_file;
+use object::parse_pack_file;
 use object::save_objects_as_files;
 use reqwest::header::CONTENT_TYPE;
 use thiserror::Error;
@@ -261,60 +262,4 @@ fn parse_bytes<'a, 'b>(input: &'a [u8], value: &'b [u8]) -> ParseResult<'a, Stri
     let parsed_value =
         String::from_utf8(parsed_bytes.to_vec()).context(anyhow!("Parsing bytes: {:#?}", value))?;
     Ok((parsed_value, input))
-}
-
-fn parse_pack_file<'a>(mut input: &'a [u8]) -> ParseResult<'a, Vec<ObjectDataRaw>> {
-    let pack = b"PACK";
-    let mut iter = input.iter().enumerate();
-    let mut object_count = Vec::with_capacity(4);
-    while let Some((idx, b)) = iter.next() {
-        if idx < pack.len() {
-            // PACK string tag
-            if &pack[idx] == b {
-                continue;
-            } else {
-                return Err(anyhow!(
-                    "Invalid PACK header: there was no PACK string tag in the header"
-                )
-                .into());
-            }
-        } else if idx < 8 {
-            // Version number
-            continue;
-        } else if idx < 12 {
-            object_count.push(*b);
-        } else {
-            // Finished
-            break;
-        }
-    }
-    drop(iter); // iter is not needed anymore
-    let object_count = object_count; // Ignore "PACK" and version number, 4 bytes each
-    let object_count: u32 = u32::from_be_bytes(
-        object_count
-            .try_into()
-            .map_err(|_| anyhow!("There must be 4b object count in the header"))?,
-    );
-    let mut objects = Vec::with_capacity(object_count as usize);
-    let skip_header = 12; // Ignore header
-    input = if skip_header < input.len() {
-        &input[skip_header..]
-    } else {
-        &input[0..0]
-    };
-    let hash_bytes_len = 20; // SHA1 length in bytes
-    for _ in 0..object_count {
-        let (obj, unparsed_input) =
-            parse_object_in_pack_file(input).context("Parsing object in PACK file")?;
-        objects.push(obj);
-        input = unparsed_input;
-    }
-    if input.len() != hash_bytes_len {
-        return Err(ParseError::Actual(anyhow!(
-            "PACK files must end with a {}-byte hash, got {} bytes instead",
-            hash_bytes_len,
-            input.len()
-        )));
-    }
-    Ok((objects, input))
 }

@@ -10,9 +10,9 @@ use flate2::{read::ZlibDecoder, write::ZlibEncoder, Compression};
 use sha1::{Digest, Sha1};
 
 use crate::tree::parse_all_tree_entries;
-use crate::ParseResult;
+use crate::{ParseError, ParseResult};
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum ObjectType {
     Tree,
     Blob,
@@ -71,6 +71,7 @@ impl TryFrom<Vec<u8>> for ObjectType {
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
 pub struct ObjectDataRaw {
     pub(crate) r#type: ObjectType,
     pub(crate) content: Vec<u8>,
@@ -235,6 +236,62 @@ pub fn parse_object_in_pack_file<'a>(mut input: &'a [u8]) -> ParseResult<'a, Obj
     Ok((obj, unparsed_input))
 }
 
+pub fn parse_pack_file<'a>(mut input: &'a [u8]) -> ParseResult<'a, Vec<ObjectDataRaw>> {
+    let pack = b"PACK";
+    let mut iter = input.iter().enumerate();
+    let mut object_count = Vec::with_capacity(4);
+    while let Some((idx, b)) = iter.next() {
+        if idx < pack.len() {
+            // PACK string tag
+            if &pack[idx] == b {
+                continue;
+            } else {
+                return Err(anyhow!(
+                    "Invalid PACK header: there was no PACK string tag in the header"
+                )
+                .into());
+            }
+        } else if idx < 8 {
+            // Version number
+            continue;
+        } else if idx < 12 {
+            object_count.push(*b);
+        } else {
+            // Finished
+            break;
+        }
+    }
+    drop(iter); // iter is not needed anymore
+    let object_count = object_count; // Ignore "PACK" and version number, 4 bytes each
+    let object_count: u32 = u32::from_be_bytes(
+        object_count
+            .try_into()
+            .map_err(|_| anyhow!("There must be 4b object count in the header"))?,
+    );
+    let mut objects = Vec::with_capacity(object_count as usize);
+    let skip_header = 12; // Ignore header
+    input = if skip_header < input.len() {
+        &input[skip_header..]
+    } else {
+        &input[0..0]
+    };
+    let hash_bytes_len = 20; // SHA1 length in bytes
+    for _ in 0..object_count {
+        let (obj, unparsed_input) =
+            parse_object_in_pack_file(input).context("Parsing object in PACK file")?;
+        objects.push(obj);
+        input = unparsed_input;
+    }
+    if input.len() != hash_bytes_len {
+        return Err(ParseError::Actual(anyhow!(
+            "PACK files must end with a {}-byte hash, got {} bytes instead",
+            hash_bytes_len,
+            input.len()
+        )));
+    }
+    Ok((objects, input))
+}
+
 /// Attempts to parse raw byte content of a commit object. Returns this commit's tree hash and a list of this commit's parent hashes
 fn parse_commit(input: &[u8]) -> Result<(Vec<String>, String)> {
     let skip_tree_header = input.iter().take_while(|b| b != &&b' ').count() + 1;
@@ -318,7 +375,11 @@ fn save_tree_object_as_files(
 
 #[cfg(test)]
 mod tests {
-    use crate::object::parse_commit;
+    use std::io::Write;
+
+    use flate2::{write::ZlibEncoder, Compression};
+
+    use crate::object::{parse_commit, parse_object_in_pack_file, parse_pack_file, ObjectDataRaw};
 
     #[test]
     fn parse_commit_with_one_parent() {
@@ -332,5 +393,55 @@ mod tests {
             )
             .unwrap()
         )
+    }
+
+    #[test]
+    fn parse_tree_object_from_pack_file() {
+        let uncompressed_content = b"Hi, mom!";
+        let compressed_content = vec![];
+        let mut z = ZlibEncoder::new(compressed_content, Compression::default());
+        z.write_all(uncompressed_content)
+            .expect("Must encode correctly");
+        z.flush().expect("Encoder must flush correctly");
+        let compressed_content = z.finish().expect("Must finish encoding correctly");
+        assert_eq!(
+            ObjectDataRaw {
+                r#type: crate::object::ObjectType::Tree,
+                content: uncompressed_content.to_vec(),
+            },
+            parse_object_in_pack_file(&[vec![0b10100000, 0b01], compressed_content].concat())
+                .unwrap()
+                .0
+        );
+    }
+
+    #[test]
+    fn parse_pack_file_with_one_tree_object() {
+        let uncompressed_content = b"Hi, mom!";
+        let compressed_content = vec![];
+        let mut z = ZlibEncoder::new(compressed_content, Compression::default());
+        z.write_all(uncompressed_content)
+            .expect("Must encode correctly");
+        z.flush().expect("Encoder must flush correctly");
+        let compressed_content = z.finish().expect("Must finish encoding correctly");
+        assert_eq!(
+            vec![ObjectDataRaw {
+                r#type: crate::object::ObjectType::Tree,
+                content: uncompressed_content.to_vec(),
+            }],
+            parse_pack_file(
+                &[
+                    b"PACK".to_vec(),
+                    vec![0, 0, 0, 0], // Version bytes
+                    vec![0, 0, 0, 1], // Object count bytes
+                    vec![0b10100000, 0b01],
+                    compressed_content,
+                    vec![0; 20], // TODO: (not needed for challenge) SHA1 checksum
+                ]
+                .concat()
+            )
+            .unwrap()
+            .0
+        );
     }
 }
