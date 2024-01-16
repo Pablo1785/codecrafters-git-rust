@@ -34,7 +34,7 @@ impl TryFrom<Vec<u8>> for Mode {
             b"120000" => Mode::SymbolicLink,
             b"40000" => Mode::Tree,
             b"160000" => Mode::Submodule,
-            unrecognized => bail!("Unregonized mode byte string: {:#?}", unrecognized),
+            unrecognized => bail!("Unrecognized mode byte string: {:#?}", unrecognized),
         };
         Ok(mode)
     }
@@ -88,6 +88,11 @@ pub fn parse_all_tree_entries<'a>(input: &'a [u8]) -> ParseResult<'a, Vec<TreeEn
 }
 
 fn parse_tree_entry<'a>(input: &'a [u8]) -> ParseResult<'a, TreeEntry> {
+    if input.len() == 0 {
+        return Err(ParseError::NoContent {
+            unparsed_input: input.to_vec(),
+        });
+    }
     let mode_bytes = input
         .iter()
         .take_while(|b| b != &&b' ')
@@ -111,7 +116,7 @@ fn parse_tree_entry<'a>(input: &'a [u8]) -> ParseResult<'a, TreeEntry> {
             unparsed_input: input.to_vec(),
         });
     }
-    let hash_bytes_len = 40;
+    let hash_bytes_len = 20;
     let hash = input
         .iter()
         .skip_while(|b| b != &&b'\0')
@@ -122,11 +127,7 @@ fn parse_tree_entry<'a>(input: &'a [u8]) -> ParseResult<'a, TreeEntry> {
     let to_skip = input.iter().take_while(|&&b| b != b'\0').count();
     let to_skip = to_skip + hash_bytes_len + 1;
 
-    let unparsed_input = if input.len() == 0 {
-        return Err(ParseError::NoContent {
-            unparsed_input: input.to_vec(),
-        });
-    } else if input.len() <= to_skip {
+    let unparsed_input = if input.len() <= to_skip {
         &input[0..0]
     } else {
         &input[to_skip..]
@@ -148,9 +149,9 @@ mod tests {
             TreeEntry {
                 name: "myfile.txt".to_string(),
                 mode: Mode::NormalFile,
-                hash: b"a84943494657751ce187be401d6bf59ef7a2583c".to_vec(),
+                hash: b"a84943494657751ce187".to_vec(),
             },
-            parse_tree_entry(b"100644 myfile.txt\0a84943494657751ce187be401d6bf59ef7a2583c")
+            parse_tree_entry(b"100644 myfile.txt\0a84943494657751ce187")
                 .unwrap()
                 .0
         );
@@ -162,9 +163,9 @@ mod tests {
             TreeEntry {
                 name: "mydir".to_string(),
                 mode: Mode::Tree,
-                hash: b"14f589a30cf4bd0ce2d7103aa7186abe0167427f".to_vec(),
+                hash: b"14f589a30cf4bd0ce2d7".to_vec(),
             },
-            parse_tree_entry(b"40000 mydir\014f589a30cf4bd0ce2d7103aa7186abe0167427f")
+            parse_tree_entry(b"40000 mydir\014f589a30cf4bd0ce2d7")
                 .unwrap()
                 .0
         );
@@ -175,18 +176,20 @@ mod tests {
         let entry1 = TreeEntry {
             name: "myfile.txt".to_string(),
             mode: Mode::NormalFile,
-            hash: b"a84943494657751ce187be401d6bf59ef7a2583c".to_vec(),
+            hash: b"a84943494657751ce187".to_vec(),
         };
         let entry2 = TreeEntry {
             name: "mydir".to_string(),
             mode: Mode::Tree,
-            hash: b"14f589a30cf4bd0ce2d7103aa7186abe0167427f".to_vec(),
+            hash: b"14f589a30cf4bd0ce2d7".to_vec(),
         };
         assert_eq!(
             vec![entry1, entry2],
-            parse_all_tree_entries(b"100644 myfile.txt\0a84943494657751ce187be401d6bf59ef7a2583c40000 mydir\014f589a30cf4bd0ce2d7103aa7186abe0167427f")
-                .unwrap()
-                .0
+            parse_all_tree_entries(
+                b"100644 myfile.txt\0a84943494657751ce18740000 mydir\014f589a30cf4bd0ce2d7"
+            )
+            .unwrap()
+            .0
         );
     }
 }
